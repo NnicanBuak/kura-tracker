@@ -1,0 +1,38 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'screens.dart';
+
+/// Доступ к экрану Яндекс Про. Реализация — канал Kotlin; в тестах подменяется.
+abstract class Device {
+  Future<List<SnapNode>> snapshot();
+  Future<void> waitQuiet();
+  Future<bool> tap(double x, double y);
+  Future<bool> swipe(double x1, double y1, double x2, double y2, int ms);
+  Future<bool> back();
+}
+
+class ChannelDevice implements Device {
+  static const _ch = MethodChannel('yapro/a11y');
+  static const events = EventChannel('yapro/a11y_events');
+
+  static Future<bool> isServiceEnabled() async => await _ch.invokeMethod<bool>('isServiceEnabled') ?? false;
+  static Future<void> openAccessibilitySettings() => _ch.invokeMethod('openAccessibilitySettings');
+  static Future<bool> launchYaPro() async => await _ch.invokeMethod<bool>('launchYaPro') ?? false;
+
+  @override
+  Future<List<SnapNode>> snapshot() async {
+    final s = await _ch.invokeMethod<String>('snapshot') ?? '[]';
+    return (jsonDecode(s) as List).map((e) => SnapNode.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+  }
+
+  @override
+  Future<void> waitQuiet() => _ch.invokeMethod('waitQuiet', {'quietMs': 400, 'maxMs': 8000});
+  @override
+  Future<bool> tap(double x, double y) async => await _ch.invokeMethod<bool>('tap', {'x': x, 'y': y}) ?? false;
+  @override
+  Future<bool> swipe(double x1, double y1, double x2, double y2, int ms) async =>
+      await _ch.invokeMethod<bool>('swipe', {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2, 'ms': ms}) ?? false;
+  @override
+  Future<bool> back() async => await _ch.invokeMethod<bool>('back') ?? false;
+}

@@ -18,8 +18,12 @@ jobs:
       - name: Android scaffold + native overlay
         run: |
           flutter create --platforms=android --org ru.kura --project-name kura_tracker .
-          cp -r native/android/app/src/main/kotlin/ru/kura/tracker/. android/app/src/main/kotlin/ru/kura/tracker/
-          cp native/android/app/src/main/res/xml/*.xml android/app/src/main/res/xml/ 2>/dev/null || { mkdir -p android/app/src/main/res/xml; cp native/android/app/src/main/res/xml/*.xml android/app/src/main/res/xml/; }
+          rm -f test/widget_test.dart
+          mkdir -p android/app/src/main/kotlin/ru/kura/tracker android/app/src/main/kotlin/ru/kura/kura_tracker
+          cp native/android/app/src/main/kotlin/ru/kura/tracker/*.kt android/app/src/main/kotlin/ru/kura/tracker/
+          cp native/android/app/src/main/kotlin/ru/kura/kura_tracker/*.kt android/app/src/main/kotlin/ru/kura/kura_tracker/
+          mkdir -p android/app/src/main/res/xml
+          cp native/android/app/src/main/res/xml/*.xml android/app/src/main/res/xml/
           cp native/android/app/src/main/res/values-strings.xml android/app/src/main/res/values/strings.xml
           python3 native/patch_manifest.py android/app/src/main/AndroidManifest.xml
           sed -i 's/minSdk = .*/minSdk = 26/;s/minSdkVersion .*/minSdkVersion 26/' android/app/build.gradle* || true

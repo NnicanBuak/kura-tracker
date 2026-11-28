@@ -59,3 +59,6 @@ void main() {
     expect(() => guardClick('Чужой парк', parkDialog: true), throwsA(isA<ClickDenied>()));
   });
 }
+
+// ---- этап 2 ----
+// ignore_for_file: unused_import

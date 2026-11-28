@@ -49,7 +49,27 @@ class YaProAccessibilityService : AccessibilityService() {
             System.currentTimeMillis() - lastEventAt < quietMs) Thread.sleep(50)
     }
 
+    /** Сначала ACTION_CLICK по узлу (или ближайшему clickable-предку) в точке, иначе жест. */
     fun tap(x: Float, y: Float): Boolean {
+        val root = rootInActiveWindow
+        if (root != null) {
+            var best: AccessibilityNodeInfo? = null
+            var bestArea = Long.MAX_VALUE
+            fun walk(n: AccessibilityNodeInfo) {
+                val r = Rect(); n.getBoundsInScreen(r)
+                if (r.contains(x.toInt(), y.toInt())) {
+                    val a = r.width().toLong() * r.height()
+                    if (a <= bestArea) { best = n; bestArea = a }
+                }
+                for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it) }
+            }
+            walk(root)
+            var n = best
+            while (n != null) {
+                if (n.isClickable && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                n = n.parent
+            }
+        }
         val p = Path().apply { moveTo(x, y) }
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 50)).build(), null, null)
     }
