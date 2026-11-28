@@ -44,8 +44,10 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "launchYaPro" -> {
-                    val i = packageManager.getLaunchIntentForPackage("ru.yandex.taximeter")
-                    if (i == null) result.success(false) else { startActivity(i); result.success(true) }
+                    val i = yaProIntent()
+                    if (i == null) result.success(false) else {
+                        try { startActivity(i); result.success(true) } catch (e: Exception) { result.success(false) }
+                    }
                 }
                 else -> {
                     if (svc == null) { result.error("no_service", "Служба не включена", null); return@setMethodCallHandler }
@@ -71,6 +73,21 @@ class MainActivity : FlutterActivity() {
             }
             override fun onCancel(args: Any?) { YaProAccessibilityService.onEvent = null }
         })
+    }
+
+    /** Запуск Яндекс Про: по имени пакета, иначе — ищем среди ярлыков по названию. */
+    private fun yaProIntent(): Intent? {
+        packageManager.getLaunchIntentForPackage("ru.yandex.taximeter")?.let {
+            return it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        }
+        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val ri = packageManager.queryIntentActivities(main, 0).firstOrNull {
+            val label = it.loadLabel(packageManager).toString().lowercase()
+            it.activityInfo.packageName.contains("taximeter") || label.contains("яндекс про") || label.contains("yandex pro")
+        } ?: return null
+        return Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(ri.activityInfo.packageName, ri.activityInfo.name)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
     }
 
     private fun showProgress(text: String) {
