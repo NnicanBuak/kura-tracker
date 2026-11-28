@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'core/collector.dart';
 import 'core/crawler.dart';
 import 'core/device.dart';
+import 'data/sheets_client.dart';
 import 'data/store.dart';
 
 /// Общее состояние приложения: хранилище, настройки, ход сбора.
@@ -75,6 +76,16 @@ class AppState extends ChangeNotifier {
       switchService: switchService,
     ));
     summary = sum.stoppedBecause == null ? sum.toString() : '${sum.toString()}. Остановлено: ${sum.stoppedBecause}';
+    if (sum.stoppedBecause == null && await store.getKv('sendAfter') == '1') {
+      final u = await store.getKv('sheetUrl');
+      if (u != null && u.isNotEmpty) {
+        try {
+          _log('Отправлено в таблицу: ${await SheetsClient(u, store).send()}');
+        } catch (e) {
+          _log('Ошибка отправки: $e');
+        }
+      }
+    }
     running = false;
     _crawler = null;
     notifyListeners();

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'data/store.dart';
 import 'ui/collect_tab.dart';
+import 'ui/orders_tab.dart';
+import 'ui/settings_screen.dart';
 import 'ui/summary_tab.dart';
 
 void main() async {
@@ -57,11 +59,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final pages = [
       CollectTab(widget.s),
       SummaryTab(widget.s),
-      const Center(child: Text('Заказы: в разработке')),
+      OrdersTab(widget.s),
       const Center(child: Text('Программа: в разработке')),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(_tabs[_i])),
+      appBar: AppBar(title: Text(_tabs[_i]), actions: [
+        IconButton(icon: const Icon(Icons.settings), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsScreen(widget.s)))),
+      ]),
       body: IndexedStack(index: _i, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _i,
