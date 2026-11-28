@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../app_state.dart';
 import '../core/device.dart';
 
@@ -56,6 +58,22 @@ class CollectTab extends StatelessWidget {
               child: Text(s.running ? 'Стоп' : 'Собрать', style: const TextStyle(fontSize: 22)),
             ),
           ),
+          Row(children: [
+            Expanded(child: OutlinedButton(onPressed: !s.serviceEnabled || s.running ? null : () => s.startVerifier(calibration: true), child: const Text('Калибровка'))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton(onPressed: !s.serviceEnabled || s.running ? null : () => s.startVerifier(calibration: false), child: const Text('Проверка'))),
+            if (s.verifier != null && s.verifier!.report.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                icon: const Icon(Icons.share),
+                tooltip: 'Отчёт проверки',
+                onPressed: () async {
+                  final f = File('${Directory.systemTemp.path}/kura_verify_report.json')..writeAsStringSync(s.verifier!.reportJson());
+                  await Share.shareXFiles([XFile(f.path)]);
+                },
+              ),
+            ],
+          ]),
           if (s.progress.isNotEmpty && s.running) Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.progress)),
           if (s.summary.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.summary, style: Theme.of(context).textTheme.titleMedium)),
           const SizedBox(height: 8),

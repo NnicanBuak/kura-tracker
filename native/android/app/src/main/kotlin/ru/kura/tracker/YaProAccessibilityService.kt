@@ -15,7 +15,11 @@ class YaProAccessibilityService : AccessibilityService() {
         @Volatile var instance: YaProAccessibilityService? = null
         @Volatile var lastEventAt: Long = 0
         var onEvent: (() -> Unit)? = null
+        @Volatile var stopRequested: Boolean = false
     }
+
+    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    val overlay by lazy { Overlay(this) }
 
     override fun onServiceConnected() { instance = this }
     override fun onUnbind(intent: android.content.Intent?): Boolean { instance = null; return super.onUnbind(intent) }

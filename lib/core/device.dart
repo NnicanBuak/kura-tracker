@@ -18,6 +18,11 @@ class ChannelDevice implements Device {
 
   static Future<bool> isServiceEnabled() async => await _ch.invokeMethod<bool>('isServiceEnabled') ?? false;
   static Future<void> openAccessibilitySettings() => _ch.invokeMethod('openAccessibilitySettings');
+  static Future<void> showProgress(String t) => _ch.invokeMethod('showProgress', {'text': t});
+  static Future<void> hideProgress() => _ch.invokeMethod('hideProgress');
+  static Future<void> requestNotifications() => _ch.invokeMethod('requestNotifications');
+  static Future<void> resetStop() => _ch.invokeMethod('resetStop');
+  static Future<bool> isStopRequested() async => await _ch.invokeMethod<bool>('isStopRequested') ?? false;
   static Future<bool> launchYaPro() async => await _ch.invokeMethod<bool>('launchYaPro') ?? false;
 
   @override

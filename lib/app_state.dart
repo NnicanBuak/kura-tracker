@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'core/collector.dart';
 import 'core/crawler.dart';
 import 'core/device.dart';
+import 'core/verifier.dart';
 import 'data/sheets_client.dart';
 import 'data/store.dart';
 
@@ -60,10 +61,15 @@ class AppState extends ChangeNotifier {
     summary = '';
     logLines.clear();
     notifyListeners();
-    final crawler = Crawler(ChannelDevice(), _log, parkName: parkName);
+    final crawler = Crawler(ChannelDevice(), _log, parkName: parkName)..stopProbe = ChannelDevice.isStopRequested;
+    try {
+      await ChannelDevice.requestNotifications();
+      await ChannelDevice.resetStop();
+    } catch (_) {}
     _crawler = crawler;
     final col = Collector(crawler, store, _log, onProgress: (p) {
       progress = p;
+      ChannelDevice.showProgress(p).catchError((_) {});
       notifyListeners();
     });
     await ChannelDevice.launchYaPro();
@@ -86,8 +92,27 @@ class AppState extends ChangeNotifier {
         }
       }
     }
+    try {
+      await ChannelDevice.hideProgress();
+    } catch (_) {}
     running = false;
     _crawler = null;
+    notifyListeners();
+  }
+
+  Verifier? verifier;
+
+  Future<void> startVerifier({required bool calibration}) async {
+    await verifier?.stop();
+    final v = Verifier(calibration: calibration, log: _log);
+    v.onStopped = notifyListeners;
+    verifier = v;
+    notifyListeners();
+    await v.start();
+  }
+
+  Future<void> stopVerifier() async {
+    await verifier?.stop();
     notifyListeners();
   }
 

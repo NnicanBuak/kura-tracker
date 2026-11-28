@@ -7,6 +7,9 @@ svc = '''    <service android:name="ru.kura.tracker.YaProAccessibilityService" a
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config"/>
     </service>
 '''
+rcv = '    <receiver android:name="ru.kura.tracker.StopReceiver" android:exported="false"/>\n'
 if 'YaProAccessibilityService' not in s:
-    s = s.replace('</application>', svc + '  </application>', 1)
+    s = s.replace('</application>', svc + rcv + '  </application>', 1)
+if 'POST_NOTIFICATIONS' not in s:
+    s = s.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
 open(p, 'w', encoding='utf-8').write(s)

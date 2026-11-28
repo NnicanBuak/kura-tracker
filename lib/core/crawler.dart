@@ -16,6 +16,8 @@ class Crawler {
   final void Function(String) log;
   final String parkName;
   bool stopRequested = false;
+  /// Внешняя остановка (кнопка в уведомлении), опрашивается между шагами.
+  Future<bool> Function()? stopProbe;
   /// Журнал фактических нажатий (для приёмки раздела 10.2).
   final List<String> clicks = [];
 
@@ -26,6 +28,7 @@ class Crawler {
   }
 
   Future<List<SnapNode>> observe() async {
+    if (stopProbe != null && await stopProbe!()) stopRequested = true;
     _check();
     await device.waitQuiet();
     return device.snapshot();
