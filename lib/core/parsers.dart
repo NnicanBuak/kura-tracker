@@ -43,15 +43,44 @@ DayRow? parseDayRow(String label) {
   return DayRow(rowType(parts[1]), parts[0], parts[1], amount, parts.length > 3 ? parts[3] : null);
 }
 
-/// Плашка: «Название⏎сумма» (допускается «Название, сумма» на одной строке).
+final _pureMoneyRe = RegExp(r'^[−–-]?\s*\d[\d\s\u00a0\u202f]*(?:[,.]\d{1,2})?\s*₽$');
+final _plateLineRe = RegExp(r'^([А-Яа-яЁёA-Za-z][^\n\d−–]*?)[\s,:]+([−–-]?\s*\d[\d\s\u00a0\u202f]*(?:[,.]\d{1,2})?\s*₽)$');
+
+/// Подпись — только сумма («226,89 ₽»), без названия.
+bool isPureMoney(String l) => _pureMoneyRe.hasMatch(l.trim());
+
+/// Итог дня — первая подпись, состоящая только из суммы.
+int? dayTotal(List<String> labels) {
+  for (final l in labels) {
+    if (isPureMoney(l)) return parseMoney(l);
+  }
+  return null;
+}
+
+/// Одна плашка: «Название⏎сумма» или «Название сумма ₽» в одну строку
+/// (так плашки Еды выглядят на реальном телефоне: «Вознаграждение 271,68 ₽»).
+MapEntry<String, int>? parsePlate(String l) {
+  if (_rowRe.hasMatch(l)) return null;
+  final p = l.split('\n');
+  if (p.length == 2 && !RegExp(r'^\d').hasMatch(p[0])) {
+    final v = parseMoney(p[1]);
+    if (v != null && isPureMoney(p[1])) return MapEntry(p[0].trim(), v);
+  }
+  if (p.length == 1) {
+    final m = _plateLineRe.firstMatch(l.trim());
+    if (m != null) {
+      final v = parseMoney(m.group(2)!);
+      if (v != null) return MapEntry(m.group(1)!.trim(), v);
+    }
+  }
+  return null;
+}
+
 Map<String, int> parsePlates(List<String> labels) {
   final out = <String, int>{};
   for (final l in labels) {
-    final p = l.split('\n');
-    if (p.length == 2) {
-      final v = parseMoney(p[1]);
-      if (v != null && !_rowRe.hasMatch(l) && !RegExp(r'^\d').hasMatch(p[0])) out[p[0].trim()] = v;
-    }
+    final e = parsePlate(l);
+    if (e != null) out[e.key] = e.value;
   }
   return out;
 }

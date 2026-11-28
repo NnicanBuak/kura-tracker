@@ -3,30 +3,35 @@ import 'parsers.dart';
 import 'reconciler.dart' as rec;
 import 'screens.dart';
 
+/// Рамка поверх узла: зелёная — распознано, красная — сумма, которую разбор не понял.
 class Box {
   final List<int> bounds;
   final bool ok;
   final String label;
   Box(this.bounds, this.ok, this.label);
-  Map<String, dynamic> toOverlay() => {'l': bounds[0], 't': bounds[1], 'r': bounds[2], 'b': bounds[3], 'color': ok ? '#00C853' : '#FF1744', 'label': label};
+  Map<String, dynamic> toOverlay() =>
+      {'l': bounds[0], 't': bounds[1], 'r': bounds[2], 'b': bounds[3], 'color': ok ? '#00C853' : '#FF1744', 'label': label};
 }
 
-/// Что приложение распознало на экране (режим проверки, ТЗ 9.3).
+/// Что приложение распознало на экране (режимы проверки и калибровки, ТЗ 9.2–9.3).
 class ScreenAnalysis {
   final Screen screen;
   final List<Box> boxes;
   final List<String> lines;
   final List<rec.Check> checks;
-  final int missed; // сумм с «₽», которые разбор пропустил
+  final int missed; // подписей с «₽», которые разбор не смог отнести ни к чему
   ScreenAnalysis(this.screen, this.boxes, this.lines, this.checks, this.missed);
 
   Map<String, dynamic> toJson() => {
         'screen': screen.name,
         'lines': lines,
+        'boxes': [for (final b in boxes) b.label],
         'checks': [for (final c in checks) c.toString()],
         'missed': missed,
       };
 }
+
+const _rowTypeRu = {'order': 'Заказ', 'slot': 'Слот', 'other': 'Прочее'};
 
 ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
   final screen = classifyScreen(nodes);
@@ -34,17 +39,24 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
   final lines = <String>[];
   var missed = 0;
   final labels = nodes.map((n) => n.label).toList();
-  final plates = parsePlates(labels);
+  final isDay = screen == Screen.foodIncomeDay || screen == Screen.deliveryIncomeDay;
+  final total = isDay ? dayTotal(labels) : null;
+  var totalMarked = false;
 
   String? describe(String l) {
     final row = parseDayRow(l);
-    if (row != null) return '${row.type} ${row.time} · ${formatMoney(row.amount)}';
-    final p = l.split('\n');
-    if (p.length == 2 && plates.containsKey(p[0].trim())) return '${p[0].trim()} = ${formatMoney(plates[p[0].trim()]!)}';
+    if (row != null) {
+      return '${_rowTypeRu[row.type]} ${row.time} · ${formatMoney(row.amount)}${row.category != null ? ' · ${row.category}' : ''}';
+    }
+    final plate = parsePlate(l);
+    if (plate != null) return 'Плашка «${plate.key}» = ${formatMoney(plate.value)}';
+    if (isDay && !totalMarked && isPureMoney(l)) {
+      totalMarked = true;
+      return 'Итог дня = ${formatMoney(parseMoney(l)!)}';
+    }
     final kvs = kv(l, known: const {'Итого', 'Цена', 'Оплата за заказ', 'Стоимость заказа', 'Платное ожидание'});
-    if (kvs.isNotEmpty) return kvs.entries.map((e) => '${e.key}: ${e.value}').take(3).join('; ');
-    final m = parseMoney(l);
-    if (m != null) return 'сумма ${formatMoney(m)}';
+    if (kvs.isNotEmpty) return kvs.entries.map((e) => '${e.key}: ${e.value}').take(3).join(' · ');
+    if (isPureMoney(l)) return 'Сумма ${formatMoney(parseMoney(l)!)} (не используется)';
     return null;
   }
 
@@ -53,7 +65,7 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
     final d = describe(n.label);
     if (d == null) {
       missed++;
-      boxes.add(Box(n.bounds, false, '?'));
+      boxes.add(Box(n.bounds, false, '? не понял: ${n.label.replaceAll('\n', ' | ')}'));
     } else {
       boxes.add(Box(n.bounds, true, d));
     }
@@ -68,14 +80,19 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
       break;
     case Screen.foodOrder:
       final o = parseFoodOrder(labels);
-      lines.add('Заказ Еды ${o.number ?? '—'} · оплата ${o.payment == null ? '—' : formatMoney(o.payment!)}');
+      lines.add('Заказ ${o.number ?? '—'} · оплата ${o.payment == null ? '—' : formatMoney(o.payment!)}');
       if (o.payment != null && o.cost != null) checks.add(rec.foodOrder(o));
       break;
     case Screen.deliveryIncomeDay:
     case Screen.foodIncomeDay:
-      final d = parseDay([labels], food: screen == Screen.foodIncomeDay);
-      lines.add('Плашки: ${d.plates.entries.map((e) => '${e.key} ${formatMoney(e.value)}').join(', ')}');
-      lines.add('Строк: ${d.rows.length}${d.filtered ? ' (фильтр)' : ''}');
+      final food = screen == Screen.foodIncomeDay;
+      final d = parseDay([labels], food: food);
+      lines.add('Итог дня: ${total == null ? 'не найден' : formatMoney(total)}');
+      lines.add(d.plates.isEmpty
+          ? 'Плашки: не найдены'
+          : 'Плашки: ${d.plates.entries.map((e) => '${e.key} ${formatMoney(e.value)}').join(', ')}');
+      lines.add('Строк на экране: ${d.rows.length}${d.filtered ? ' (включён фильтр)' : ''}');
+      if (total != null && d.plates.isNotEmpty) checks.add(food ? rec.dayFood(total, d.plates) : rec.dayDelivery(total, d.plates));
       break;
     default:
       break;

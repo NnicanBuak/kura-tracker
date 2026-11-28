@@ -83,3 +83,23 @@ Screen classifyScreen(List<SnapNode> nodes) {
 
 bool isDeliveryScreen(Screen s) => s.name.startsWith('delivery');
 bool isFoodScreen(Screen s) => s.name.startsWith('food');
+
+/// Название экрана по-русски — для оверлея и отчётов.
+String screenTitle(Screen s) => const {
+      Screen.dialogPartnership: 'Выбор парка при переходе в Еду',
+      Screen.dialogCooperation: 'Выбор парка при переходе в Доставку',
+      Screen.services: 'Мои сервисы',
+      Screen.deliveryTrip: 'Доставка · карточка поездки',
+      Screen.deliveryIncomeDay: 'Доставка · доход за день',
+      Screen.deliveryMoney: 'Доставка · Деньги',
+      Screen.deliveryProfile: 'Доставка · профиль',
+      Screen.deliveryOrders: 'Доставка · экран заказов',
+      Screen.foodOrder: 'Еда · карточка заказа',
+      Screen.foodSlot: 'Еда · карточка слота',
+      Screen.foodIncomeDay: 'Еда · доход за день',
+      Screen.foodMoney: 'Еда · Деньги',
+      Screen.foodProfile: 'Еда · профиль',
+      Screen.foodHome: 'Еда · главный экран',
+      Screen.otherApp: 'другое приложение',
+      Screen.unknown: 'экран не распознан',
+    }[s]!;

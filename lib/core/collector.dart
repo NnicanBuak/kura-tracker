@@ -221,20 +221,11 @@ class Collector {
 
   // ---- чтение дня ----
 
-  int? _dayTotal(List<String> labels) {
-    for (final l in labels) {
-      if (l.contains('\n')) continue;
-      final v = parseMoney(l);
-      if (v != null) return v;
-    }
-    return null;
-  }
-
   Future<void> _readDay(String svc, DateTime d, CollectOptions o, CollectSummary sum, {required bool isToday}) async {
     final food = svc == 'food';
     // итог и плашки берём с первого снимка (до прокрутки)
     final firstLabels = (await c.observe()).map((n) => n.label).toList();
-    final total = _dayTotal(firstLabels);
+    final total = dayTotal(firstLabels);
     final day = await c.readDay(food: food);
     final checks = <rec.Check>[];
     if (total != null && day.plates.isNotEmpty) {

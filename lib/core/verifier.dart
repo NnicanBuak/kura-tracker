@@ -5,8 +5,38 @@ import 'analyze.dart';
 import 'device.dart';
 import 'screens.dart';
 
-/// Режимы 9.2–9.3: пользователь сам листает Яндекс Про, приложение ничего не нажимает
-/// и рисует поверх экрана рамки с распознанным. Калибровка — чек-лист экранов каталога.
+/// Шаг калибровки: какой экран открыть и как туда попасть.
+class CalStep {
+  final Set<Screen> accept;
+  final String hint;
+  const CalStep(this.accept, this.hint);
+  String get title => screenTitle(accept.first);
+}
+
+const calibrationSteps = [
+  CalStep({Screen.foodHome}, 'Откройте главный экран Еды — где «Расписание» и «Часы».'),
+  CalStep({Screen.foodProfile}, 'Откройте профиль в Еде — экран, где есть «Мои сервисы».'),
+  CalStep({Screen.foodMoney}, 'Откройте раздел «Деньги» в Еде (там баланс).'),
+  CalStep({Screen.foodIncomeDay}, 'Откройте доход Еды и выберите в полосе дней день с заказами.'),
+  CalStep({Screen.foodSlot}, 'В списке дня нажмите на строку «Плановый слот».'),
+  CalStep({Screen.foodOrder}, 'Откройте карточку любого заказа Еды (из слота).'),
+  CalStep({Screen.services}, 'Откройте «Мои сервисы» из профиля.'),
+  CalStep({Screen.dialogCooperation}, 'В «Моих сервисах» нажмите Доставку — откроется выбор парка. Пока ничего не выбирайте.'),
+  CalStep({Screen.deliveryOrders}, 'Выберите свой парк и дождитесь экрана заказов Доставки («Не на линии»).'),
+  CalStep({Screen.deliveryProfile}, 'Откройте профиль в Доставке (где «Мои сервисы» и «Слоты»).'),
+  CalStep({Screen.deliveryMoney}, 'Откройте раздел «Деньги» в Доставке.'),
+  CalStep({Screen.deliveryIncomeDay}, 'Откройте доход Доставки, вкладка «День», день с поездками.'),
+  CalStep({Screen.deliveryTrip}, 'Нажмите на любую поездку в списке дня.'),
+  CalStep({Screen.dialogPartnership}, 'Вернитесь в Еду: «Мои сервисы» → Еда — откроется выбор парка. Затем выберите свой парк.'),
+];
+
+enum _Phase { open, review, done }
+
+/// Режимы 9.2–9.3. Приложение ничего не нажимает в Яндекс Про — только смотрит
+/// и рисует поверх экрана рамки с подписями «что распознано».
+///  • Калибровка — пошагово: облачко называет экран, пользователь открывает его
+///    и жмёт «Открыл»; приложение проверяет, тот ли это экран, и показывает данные.
+///  • Проверка — свободно: на любом экране видно, что это за экран и что считано.
 class Verifier {
   static const _ov = MethodChannel('yapro/overlay');
   final bool calibration;
@@ -18,16 +48,14 @@ class Verifier {
   Timer? _debounce;
   ScreenAnalysis? _last;
   List<SnapNode> _lastNodes = [];
-  final Set<Screen> seen = {};
   final List<Map<String, dynamic>> report = [];
   bool active = false;
   void Function()? onStopped;
 
-  static const _catalog = [
-    Screen.dialogPartnership, Screen.dialogCooperation, Screen.services, Screen.deliveryTrip, Screen.deliveryIncomeDay,
-    Screen.deliveryMoney, Screen.deliveryProfile, Screen.deliveryOrders, Screen.foodOrder, Screen.foodSlot,
-    Screen.foodIncomeDay, Screen.foodMoney, Screen.foodProfile, Screen.foodHome,
-  ];
+  int step = 0;
+  _Phase _phase = _Phase.open;
+  String _note = '';
+  int okCount = 0, errCount = 0, skipCount = 0;
 
   Future<void> start() async {
     active = true;
@@ -36,54 +64,158 @@ class Verifier {
     });
     _sub = ChannelDevice.events.receiveBroadcastStream().listen((_) {
       _debounce?.cancel();
-      _debounce = Timer(const Duration(milliseconds: 700), _refresh);
+      _debounce = Timer(const Duration(milliseconds: 700), _onScreenChanged);
     });
     await ChannelDevice.launchYaPro();
-    await _refresh();
+    if (calibration) {
+      await _showStep();
+    } else {
+      await _refreshVerify();
+    }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _panel(String title, String text, List<String> buttons) =>
+      _ov.invokeMethod('showPanel', {'title': title, 'text': text, 'buttons': buttons});
+
+  Future<void> _frames(ScreenAnalysis? a) =>
+      _ov.invokeMethod('highlight', {'boxes': jsonEncode(a == null ? [] : [for (final b in a.boxes) b.toOverlay()])});
+
+  Future<ScreenAnalysis> _analyze() async {
+    final nodes = await _dev.snapshot();
+    _lastNodes = nodes;
+    return _last = analyzeScreen(nodes);
+  }
+
+  String _details(ScreenAnalysis a) {
+    final buf = StringBuffer();
+    for (final l in a.lines) {
+      buf.writeln(l);
+    }
+    for (final c in a.checks) {
+      buf.writeln('Сверка: $c');
+    }
+    if (a.missed > 0) buf.writeln('Не понял сумм: ${a.missed} — они в красных рамках');
+    return buf.toString();
+  }
+
+  Future<void> _onScreenChanged() async {
     if (!active) return;
     try {
-      final nodes = await _dev.snapshot();
-      final a = analyzeScreen(nodes);
-      _last = a;
-      _lastNodes = nodes;
-      if (a.screen != Screen.unknown && a.screen != Screen.otherApp) seen.add(a.screen);
-      await _ov.invokeMethod('highlight', {'boxes': jsonEncode([for (final b in a.boxes) b.toOverlay()])});
-      final head = calibration
-          ? 'Калибровка: ${seen.length} из ${_catalog.length} экранов'
-          : 'Проверка · ${a.screen.name}';
-      final buf = StringBuffer();
-      for (final l in a.lines) {
-        buf.writeln(l);
+      if (!calibration) return await _refreshVerify();
+      if (_phase == _Phase.review) {
+        // пользователь листает проверяемый экран — перерисовываем рамки, шаг не меняем
+        final a = await _analyze();
+        await _frames(calibrationSteps[step].accept.contains(a.screen) ? a : null);
+      } else if (_phase == _Phase.open) {
+        await _frames(null);
       }
-      for (final c in a.checks) {
-        buf.writeln(c);
-      }
-      if (a.missed > 0) buf.writeln('Пропущено сумм: ${a.missed}');
-      if (calibration) {
-        final left = _catalog.where((s) => !seen.contains(s)).map((s) => s.name).take(6).join(', ');
-        if (left.isNotEmpty) buf.writeln('Осталось открыть: $left');
-      }
-      await _ov.invokeMethod('showPanel', {'title': head, 'text': buf.toString(), 'buttons': ['Верно', 'Ошибка', 'Стоп']});
+    } catch (e) {
+      log('Калибровка: $e');
+    }
+  }
+
+  // ---------- проверка ----------
+
+  Future<void> _refreshVerify() async {
+    try {
+      final a = await _analyze();
+      await _frames(a);
+      final buf = StringBuffer(_details(a));
+      if (a.screen == Screen.unknown) buf.writeln('Этот экран приложению не знаком — если он нужен для сбора, нажмите «Ошибка».');
+      if (_note.isNotEmpty) buf.writeln(_note);
+      await _panel('Проверка: ${screenTitle(a.screen)}', buf.toString(), ['Верно', 'Ошибка', 'Стоп']);
     } catch (e) {
       log('Проверка: $e');
     }
   }
 
-  Future<void> _onButton(String b) async {
-    if (b == 'Стоп') {
-      await stop();
-      onStopped?.call();
-    } else if ((b == 'Верно' || b == 'Ошибка') && _last != null) {
-      report.add({
-        'verdict': b,
+  // ---------- калибровка ----------
+
+  Future<void> _showStep() async {
+    _phase = _Phase.open;
+    await _frames(null);
+    final s = calibrationSteps[step];
+    final buf = StringBuffer(s.hint)..writeln()..writeln()..write('Когда экран откроется — нажмите «Открыл».');
+    if (_note.isNotEmpty) buf..writeln()..writeln()..write(_note);
+    await _panel('Шаг ${step + 1} из ${calibrationSteps.length}: ${s.title}', buf.toString(), ['Открыл', 'Пропустить', 'Стоп']);
+  }
+
+  Future<void> _check() async {
+    final s = calibrationSteps[step];
+    final a = await _analyze();
+    if (!s.accept.contains(a.screen)) {
+      report.add(_entry('не тот экран', a));
+      _note = a.screen == Screen.unknown || a.screen == Screen.otherApp
+          ? '✗ Сейчас открыт экран, который приложение не узнаёт. Если это точно «${s.title}», нажмите «Пропустить» — снимок экрана сохранён в отчёт.'
+          : '✗ Сейчас открыт «${screenTitle(a.screen)}», а нужен «${s.title}».';
+      await _showStep();
+      return;
+    }
+    _phase = _Phase.review;
+    _note = '';
+    await _frames(a);
+    final buf = StringBuffer(_details(a))..write('Сравните подписи над рамками с цифрами на экране. Всё совпадает?');
+    await _panel('Шаг ${step + 1}: ✓ ${s.title}', buf.toString(), ['Всё верно', 'Есть ошибка', 'Стоп']);
+  }
+
+  Map<String, dynamic> _entry(String verdict, ScreenAnalysis? a) => {
+        if (calibration) 'step': step + 1,
+        if (calibration) 'expected': calibrationSteps[step].accept.first.name,
+        'verdict': verdict,
         'at': DateTime.now().toIso8601String(),
-        'analysis': _last!.toJson(),
-        if (b == 'Ошибка' || _last!.screen == Screen.unknown) 'nodes': _lastNodes.map((n) => n.toJson()).toList(),
-      });
-      log('$b: ${_last!.screen.name} (в отчёте: ${report.length})');
+        if (a != null) 'analysis': a.toJson(),
+        if (a != null && verdict != 'верно') 'nodes': _lastNodes.map((n) => n.toJson()).toList(),
+      };
+
+  Future<void> _next() async {
+    if (step + 1 < calibrationSteps.length) {
+      step++;
+      await _showStep();
+      return;
+    }
+    _phase = _Phase.done;
+    await _frames(null);
+    final text = 'Верно: $okCount, с ошибками: $errCount, пропущено: $skipCount.\n'
+        '${errCount + skipCount > 0 ? 'Отправьте отчёт (кнопка «поделиться» рядом с «Проверка» в приложении) — по нему поправлю распознавание.' : 'Все экраны распознаются правильно.'}';
+    log('Калибровка завершена. $text');
+    await _panel('Калибровка завершена', text, ['Закрыть']);
+  }
+
+  Future<void> _onButton(String b) async {
+    try {
+      switch (b) {
+        case 'Стоп':
+        case 'Закрыть':
+          await stop();
+          onStopped?.call();
+          return;
+        case 'Открыл':
+          return await _check();
+        case 'Пропустить':
+          skipCount++;
+          report.add(_entry('пропущен', _last));
+          _note = '';
+          return await _next();
+        case 'Всё верно':
+          okCount++;
+          report.add(_entry('верно', _last));
+          log('Калибровка: ${calibrationSteps[step].title} — верно');
+          return await _next();
+        case 'Есть ошибка':
+          errCount++;
+          report.add(_entry('ошибка', _last));
+          log('Калибровка: ${calibrationSteps[step].title} — ошибка, снимок в отчёте');
+          return await _next();
+        case 'Верно':
+        case 'Ошибка':
+          if (_last == null) return;
+          report.add(_entry(b == 'Верно' ? 'верно' : 'ошибка', _last));
+          _note = '${b == 'Верно' ? '✓' : '✗'} Записано: «${screenTitle(_last!.screen)}» — ${b.toLowerCase()} (в отчёте: ${report.length})';
+          log(_note);
+          return await _refreshVerify();
+      }
+    } catch (e) {
+      log('Оверлей: $e');
     }
   }
 
@@ -98,7 +230,9 @@ class Verifier {
 
   String reportJson() => const JsonEncoder.withIndent(' ').convert({
         'mode': calibration ? 'calibration' : 'verify',
-        'seen': seen.map((s) => s.name).toList(),
+        'ok': okCount,
+        'errors': errCount,
+        'skipped': skipCount,
         'entries': report,
       });
 }

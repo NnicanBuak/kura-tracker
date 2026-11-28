@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kura_tracker/core/analyze.dart';
+import 'package:kura_tracker/core/parsers.dart';
 import 'package:kura_tracker/core/screens.dart';
 
 void main() {
-  test('analyzeScreen: поездка, пропущенные суммы', () {
+  test('analyzeScreen: поездка, нераспознанные суммы', () {
     final nodes = [
       'Поездка\n26 ноября, 22:58', 'Сообщить о проблеме',
       'Откуда\nA\nКуда\nB\nЦена\n218 ₽\nУспешное вручение посылки\n27 ₽\nУдержание в счёт уплаты налогов\n−14,70 ₽\nИтого\n222,91 ₽',
@@ -14,5 +15,32 @@ void main() {
     expect(a.missed, 1);
     expect(a.checks.every((c) => c.ok), isTrue);
     expect(a.boxes.where((b) => b.ok).length, 3);
+  });
+
+  // Как выглядит день Еды на реальном телефоне: плашки — одной строкой.
+  final foodDay = [
+    '226,89 ₽',
+    '2 044\n20\nНоя', '227\n26\nНоя',
+    'Вознаграждение 271,68 ₽', 'Комиссия партнера -8,15 ₽', 'Налог -36,64 ₽',
+    '26 ноября',
+    '19:42\nДругое\n-6,76 ₽', '19:34\nДругое\n-6,76 ₽',
+    '18:57–20:57\nПлановый слот\n263,53 ₽',
+    '00:49\nДругое\n-11,16 ₽', '00:40\nДругое\n-11,96 ₽',
+  ];
+
+  test('плашки Еды в одну строку и итог дня', () {
+    final p = parsePlates(foodDay);
+    expect(p, {'Вознаграждение': 27168, 'Комиссия партнера': -815, 'Налог': -3664});
+    expect(dayTotal(foodDay), 22689);
+    expect(dayTotal(['Вознаграждение 271,68 ₽', '226,89 ₽']), 22689);
+  });
+
+  test('analyzeScreen: день Еды — всё распознано и сходится', () {
+    final a = analyzeScreen(foodDay.map((l) => SnapNode(l, bounds: const [0, 0, 10, 10])).toList());
+    expect(a.screen, Screen.foodIncomeDay);
+    expect(a.missed, 0);
+    expect(a.checks.single.ok, isTrue);
+    expect(a.boxes.first.label, contains('Итог дня'));
+    expect(a.boxes.any((b) => b.label.startsWith('Слот 18:57–20:57')), isTrue);
   });
 }
