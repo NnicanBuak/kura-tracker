@@ -10,6 +10,8 @@ svc = '''    <service android:name="ru.kura.tracker.YaProAccessibilityService" a
 rcv = '    <receiver android:name="ru.kura.tracker.StopReceiver" android:exported="false"/>\n'
 if 'YaProAccessibilityService' not in s:
     s = s.replace('</application>', svc + rcv + '  </application>', 1)
+if '<queries>' not in s:
+    s = s.replace('<application', '<queries><package android:name="ru.yandex.taximeter"/></queries>\n    <application', 1)
 if 'POST_NOTIFICATIONS' not in s:
     s = s.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
 open(p, 'w', encoding='utf-8').write(s)

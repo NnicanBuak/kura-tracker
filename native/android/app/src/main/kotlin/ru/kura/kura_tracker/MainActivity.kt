@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success(true)
                 }
+                "setCollecting" -> { YaProAccessibilityService.collecting = call.argument<Boolean>("v") == true; result.success(true) }
                 "isStopRequested" -> result.success(YaProAccessibilityService.stopRequested)
                 "resetStop" -> { YaProAccessibilityService.stopRequested = false; result.success(true) }
                 "showProgress" -> { showProgress(call.argument<String>("text") ?: ""); result.success(true) }
@@ -53,7 +54,7 @@ class MainActivity : FlutterActivity() {
                         val r: Any? = when (call.method) {
                             "snapshot" -> svc.snapshot()
                             "waitQuiet" -> { svc.waitQuiet(call.argument<Number>("quietMs")?.toLong() ?: 400, call.argument<Number>("maxMs")?.toLong() ?: 8000); true }
-                            "tap" -> svc.tap(d("x"), d("y"))
+                            "tap" -> svc.tap(d("x"), d("y"), call.argument<Boolean>("gesture") == true)
                             "swipe" -> svc.swipe(d("x1"), d("y1"), d("x2"), d("y2"), (call.argument<Number>("ms") ?: 300).toLong())
                             "back" -> svc.back()
                             else -> null

@@ -4,6 +4,7 @@ import 'parsers.dart';
 import 'reconciler.dart' as rec;
 import 'screens.dart';
 import '../data/store.dart';
+import 'guard.dart';
 import 'money.dart';
 
 class CollectOptions {
@@ -61,6 +62,14 @@ class Collector {
     final today = now();
     final dates = o.dates ?? [for (var i = 0; i < o.daysBack; i++) DateTime(today.year, today.month, today.day - i)];
     for (final d in dates) {
+      final isTodayD = d == DateTime(today.year, today.month, today.day);
+      if (!o.force && !isTodayD) {
+        final ex = await store.get('day', '$svc|${iso(d)}');
+        if (ex != null && ex.data['status'] == 'ok') {
+          log('${ruDate(d)}: уже собран, пропуск');
+          continue;
+        }
+      }
       onProgress?.call('${svc == 'food' ? 'Еда' : 'Доставка'}: ${ruDate(d)}');
       var ok = false;
       for (var attempt = 0; attempt < 2 && !ok; attempt++) {
@@ -93,10 +102,30 @@ class Collector {
 
   Future<void> _toIncomeDay(String svc, CollectOptions o) async {
     final want = svc == 'food' ? Screen.foodIncomeDay : Screen.deliveryIncomeDay;
-    for (var step = 0; step < 14; step++) {
-      final nodes = await c.observe();
-      final s = classifyScreen(nodes);
-      log('Экран: ${s.name}');
+    var prevSig = '';
+    var stuck = 0; // сколько раз подряд экран не изменился после нажатия
+    for (var step = 0; step < 24; step++) {
+      var nodes = await c.observe();
+      var s = classifyScreen(nodes);
+      if (s == Screen.unknown || s == Screen.otherApp) {
+        // идёт загрузка (смена сервиса, анимации) — ждём, а не жмём «Назад»
+        log('Экран ещё грузится, жду…');
+        if (await c.waitKnown()) {
+          nodes = await c.observe();
+          s = classifyScreen(nodes);
+        }
+      }
+      final sig = '${s.name}|${nodes.length}|${nodes.map((n) => n.label).take(12).join('|')}';
+      stuck = sig == prevSig ? stuck + 1 : 0;
+      prevSig = sig;
+      final gesture = stuck >= 1; // первое нажатие не сработало -> пробуем жестом
+      log('Экран: ${s.name}${stuck > 0 ? ' (без изменений: $stuck)' : ''}');
+      if (stuck >= 5) {
+        log('Экран не меняется, «Назад»');
+        await c.back();
+        stuck = 0;
+        continue;
+      }
       if (s == want) {
         if (svc == 'delivery') {
           final day = c.find(nodes, RegExp(r'^День$'));
@@ -105,47 +134,51 @@ class Collector {
         return;
       }
       if (s == Screen.dialogPartnership || s == Screen.dialogCooperation) {
-        final park = c.find(nodes, RegExp('^${RegExp.escape(c.parkName)}', caseSensitive: false));
-        if (park == null) throw CrawlStopped('В диалоге парка нет «${c.parkName}»');
-        await c.tapNode(park, parkDialog: true);
+        final park = c.find(nodes, parkRegex(c.parkName));
+        if (park == null) {
+          if (stuck < 3) { await Future<void>.delayed(const Duration(seconds: 2)); continue; }
+          throw CrawlStopped('В диалоге парка нет «${c.parkName}» / «DARK PARK»');
+        }
+        await c.tapNode(park, parkDialog: true, slow: true, gesture: gesture);
+        await c.waitKnown();
         continue;
       }
       if (s == Screen.services) {
         if (!o.switchService) throw CrawlStopped('Нужно переключить сервис, а автопереключение выключено');
         final t = c.find(nodes, RegExp(svc == 'food' ? r'^Еда(\n|$)' : r'^Доставка(\n|$)'));
         if (t == null) throw CrawlStopped('В «Моих сервисах» нет нужного сервиса');
-        await c.tapNode(t);
+        await c.tapNode(t, slow: true, gesture: gesture);
         continue;
       }
       final here = _isSvc(s, svc);
       if (!here && s != Screen.unknown && s != Screen.otherApp) {
         // другой сервис -> Профиль -> Мои сервисы
         final prof = c.find(nodes, RegExp(r'^Мои сервисы$', caseSensitive: false));
-        if (prof != null) { await c.tapNode(prof); continue; }
+        if (prof != null) { await c.tapNode(prof, slow: true, gesture: gesture); continue; }
         final tab = _bottomTab(nodes, 'Профиль');
-        if (tab != null) { await c.tapNode(tab); continue; }
+        if (tab != null) { await c.tapNode(tab, gesture: gesture); continue; }
       }
       if (here) {
         if (s == Screen.deliveryMoney || s == Screen.foodMoney) {
           final t = c.find(nodes, RegExp(r'^Сегодня'));
-          if (t != null) { await c.tapNode(t); continue; }
+          if (t != null) { await c.tapNode(t, gesture: gesture); continue; }
         }
         if (svc == 'delivery') {
           final tab = _bottomTab(nodes, 'Деньги');
-          if (tab != null) { await c.tapNode(tab); continue; }
+          if (tab != null) { await c.tapNode(tab, gesture: gesture); continue; }
         } else {
           if (s == Screen.foodProfile) {
             final tab = _bottomTab(nodes, 'Главная');
-            if (tab != null) { await c.tapNode(tab); continue; }
+            if (tab != null) { await c.tapNode(tab, gesture: gesture); continue; }
           }
           if (s == Screen.foodHome) {
             final t = c.find(nodes, RegExp(r'^Часы\n'));
-            if (t != null) { await c.tapNode(t); continue; }
+            if (t != null) { await c.tapNode(t, gesture: gesture); continue; }
           }
         }
       }
-      if (step >= 12) break;
-      await c.device.back();
+      if (step >= 20) break;
+      await c.back();
     }
     throw CrawlStopped('Не удалось открыть экран дохода (${svc == 'food' ? 'Еда' : 'Доставка'})');
   }
@@ -265,7 +298,7 @@ class Collector {
       'durationSec': t.durationSec, 'tariff': t.tariff, 'payment': t.payment, 'amount': row.amount,
     });
     sum.orders++;
-    await c.device.back();
+    await c.back();
     await c.expect({Screen.deliveryIncomeDay});
     return checks;
   }
@@ -327,13 +360,13 @@ class Collector {
       });
       if (fo.payment != null) amounts.add(fo.payment!);
       sum.orders++;
-      await c.device.back();
+      await c.back();
       await c.expect({Screen.foodSlot});
     }
     await store.upsert('slot', key, 'food', iso(d), {
       'id': slotId, 'time': row.time, 'amount': row.amount, 'orders': amounts.length, 'header': headerCount, 'detail': detail,
     });
-    await c.device.back();
+    await c.back();
     await c.expect({Screen.foodIncomeDay});
     return [
       if (amounts.isNotEmpty) ...rec.slot(row.amount, amounts, headerCount),

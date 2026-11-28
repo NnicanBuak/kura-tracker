@@ -27,8 +27,13 @@ class ClickDenied implements Exception {
 }
 
 /// Диалоги парка: можно нажать только свой парк.
-bool allowedParkTarget(String label, String parkName) =>
-    RegExp('^${RegExp.escape(parkName)}', caseSensitive: false).hasMatch(label.trim());
+const parkAliases = ['дарк парк', 'dark park'];
+
+/// Название парка из настроек + «Дарк Парк» / «DARK PARK».
+RegExp parkRegex(String parkName) =>
+    RegExp('^(${[parkName, ...parkAliases].where((e) => e.trim().isNotEmpty).map(RegExp.escape).join('|')})', caseSensitive: false);
+
+bool allowedParkTarget(String label, String parkName) => parkRegex(parkName).hasMatch(label.trim());
 
 /// Бросает [ClickDenied], если нажимать нельзя.
 void guardClick(String label, {bool parkDialog = false, String parkName = 'дарк парк', List<RegExp> extraAllowed = const []}) {

@@ -18,7 +18,7 @@ class FakeDevice implements Device {
   @override
   Future<void> waitQuiet() async {}
   @override
-  Future<bool> tap(double x, double y) async { taps++; return true; }
+  Future<bool> tap(double x, double y, {bool gesture = false}) async { taps++; return true; }
   @override
   Future<bool> swipe(double x1, double y1, double x2, double y2, int ms) async {
     if (y2 < y1) { i++; } else if (i > 0) { i--; }
@@ -34,14 +34,14 @@ void main() {
       ['Бонусы\n63 ₽', '22:58\nЗаказ 1\n222,91 ₽', '21:10\nЗаказ 2\n100 ₽'],
       ['21:10\nЗаказ 2\n100 ₽', '20:05\nЗаказ 3\n50 ₽'],
     ]);
-    final r = await Crawler(d, (_) {}).readDay(food: false);
+    final r = await (Crawler(d, (_) {})..settleMs = 0..slowMs = 0).readDay(food: false);
     expect(r.rows.length, 3);
     expect(r.plates['Бонусы'], 6300);
   });
 
   test('tapNode: запрещённое не нажимается', () async {
     final d = FakeDevice([['x']]);
-    final c = Crawler(d, (_) {});
+    final c = Crawler(d, (_) {})..settleMs = 0..slowMs = 0;
     await expectLater(c.tapNode(const SnapNode('Включить поиск заказов')), throwsA(isA<ClickDenied>()));
     expect(d.taps, 0);
     await c.tapNode(const SnapNode('Деньги', bounds: [0, 0, 10, 10]));
@@ -51,7 +51,7 @@ void main() {
 
   test('expect: «Назад» и остановка', () async {
     final d = FakeDevice([['что-то'], ['что-то']]);
-    await expectLater(Crawler(d, (_) {}).expect({Screen.services}), throwsA(isA<CrawlStopped>()));
+    await expectLater((Crawler(d, (_) {})..settleMs = 0..slowMs = 0).expect({Screen.services}), throwsA(isA<CrawlStopped>()));
     expect(d.backs, 2);
   });
 

@@ -36,7 +36,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
   int _i = 0;
-  static const _tabs = ['Сбор', 'Сводка', 'Заказы', 'Программа'];
+  static const _tabs = ['Синхронизация', 'Сводка', 'Заказы', 'Программа'];
 
   @override
   void initState() {
@@ -72,7 +72,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         selectedIndex: _i,
         onDestinationSelected: (v) => setState(() => _i = v),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.play_arrow), label: 'Сбор'),
+          NavigationDestination(icon: Icon(Icons.sync), label: 'Синхрон.'),
           NavigationDestination(icon: Icon(Icons.bar_chart), label: 'Сводка'),
           NavigationDestination(icon: Icon(Icons.list), label: 'Заказы'),
           NavigationDestination(icon: Icon(Icons.flag), label: 'Программа'),

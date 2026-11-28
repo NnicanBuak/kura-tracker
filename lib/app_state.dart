@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'core/collector.dart';
 import 'core/crawler.dart';
 import 'core/device.dart';
@@ -17,6 +18,7 @@ class AppState extends ChangeNotifier {
   String progress = '';
   String summary = '';
   Crawler? _crawler;
+  DateTime? lastSync;
 
   // настройки сбора
   String serviceChoice = 'both'; // food | delivery | both
@@ -32,6 +34,8 @@ class AppState extends ChangeNotifier {
     serviceChoice = await store.getKv('service') ?? 'both';
     switchService = (await store.getKv('switchService') ?? '1') == '1';
     thresholdKop = int.tryParse(await store.getKv('threshold') ?? '') ?? 50000;
+    final ls = await store.getKv('lastSync');
+    lastSync = ls == null ? null : DateTime.tryParse(ls);
     await refreshService();
   }
 
@@ -67,13 +71,24 @@ class AppState extends ChangeNotifier {
       await ChannelDevice.resetStop();
     } catch (_) {}
     _crawler = crawler;
+    ChannelDevice.overlay.setMethodCallHandler((c) async {
+      if (c.method == 'onButton') stop();
+    });
+    Future<void> panel(String t) => ChannelDevice.overlay
+        .invokeMethod('showPanel', {'title': 'Синхронизация', 'text': t, 'buttons': ['Стоп']}).catchError((_) {});
+    try {
+      await ChannelDevice.setCollecting(true);
+    } catch (_) {}
     final col = Collector(crawler, store, _log, onProgress: (p) {
       progress = p;
       ChannelDevice.showProgress(p).catchError((_) {});
+      panel(p);
       notifyListeners();
     });
-    await ChannelDevice.launchYaPro();
-    await Future<void>.delayed(const Duration(seconds: 2));
+    final launched = await ChannelDevice.launchYaPro();
+    if (!launched) _log('Не удалось открыть Яндекс Про автоматически — откройте его вручную');
+    await panel('Открываю Яндекс Про…');
+    await Future<void>.delayed(const Duration(seconds: 4));
     final sum = await col.run(CollectOptions(
       services: onlyService != null ? {onlyService} : serviceChoice == 'both' ? {'food', 'delivery'} : {serviceChoice},
       daysBack: daysBack,
@@ -92,8 +107,14 @@ class AppState extends ChangeNotifier {
         }
       }
     }
+    if (sum.stoppedBecause == null) {
+      lastSync = DateTime.now();
+      await store.setKv('lastSync', lastSync!.toIso8601String());
+    }
     try {
       await ChannelDevice.hideProgress();
+      await ChannelDevice.setCollecting(false);
+      await ChannelDevice.overlay.invokeMethod('clear');
     } catch (_) {}
     running = false;
     _crawler = null;

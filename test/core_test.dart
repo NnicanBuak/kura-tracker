@@ -56,6 +56,8 @@ void main() {
     expect(() => guardClick('Баланс'), throwsA(isA<ClickDenied>()));
     expect(() => guardClick('Что-то ещё'), throwsA(isA<ClickDenied>()));
     expect(() => guardClick('Дарк Парк', parkDialog: true), returnsNormally);
+    expect(() => guardClick('DARK PARK 🔥', parkDialog: true), returnsNormally);
     expect(() => guardClick('Чужой парк', parkDialog: true), throwsA(isA<ClickDenied>()));
+    expect(() => guardClick('Зарегистрироваться в другой парк', parkDialog: true), throwsA(isA<ClickDenied>()));
   });
 }

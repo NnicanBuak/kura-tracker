@@ -16,6 +16,8 @@ class YaProAccessibilityService : AccessibilityService() {
         @Volatile var lastEventAt: Long = 0
         var onEvent: (() -> Unit)? = null
         @Volatile var stopRequested: Boolean = false
+        @Volatile var collecting: Boolean = false
+        @Volatile var ownUntil: Long = 0
     }
 
     val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -25,6 +27,11 @@ class YaProAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean { instance = null; return super.onUnbind(intent) }
     override fun onInterrupt() {}
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (e?.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) {
+            // касание пользователя во время сбора (не наш жест) -> остановка
+            if (collecting && System.currentTimeMillis() > ownUntil) stopRequested = true
+            return
+        }
         lastEventAt = System.currentTimeMillis(); onEvent?.invoke()
     }
 
@@ -54,8 +61,8 @@ class YaProAccessibilityService : AccessibilityService() {
     }
 
     /** Сначала ACTION_CLICK по узлу (или ближайшему clickable-предку) в точке, иначе жест. */
-    fun tap(x: Float, y: Float): Boolean {
-        val root = rootInActiveWindow
+    fun tap(x: Float, y: Float, gestureOnly: Boolean = false): Boolean {
+        val root = if (gestureOnly) null else rootInActiveWindow
         if (root != null) {
             var best: AccessibilityNodeInfo? = null
             var bestArea = Long.MAX_VALUE
@@ -74,11 +81,13 @@ class YaProAccessibilityService : AccessibilityService() {
                 n = n.parent
             }
         }
+        ownUntil = System.currentTimeMillis() + 2000
         val p = Path().apply { moveTo(x, y) }
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 50)).build(), null, null)
     }
 
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
+        ownUntil = System.currentTimeMillis() + ms + 2000
         val p = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build(), null, null)
     }

@@ -16,6 +16,10 @@ class Crawler {
   final void Function(String) log;
   final String parkName;
   bool stopRequested = false;
+  /// Пауза после нажатия (анимации в приложении долгие).
+  int settleMs = 1200;
+  /// Пауза после переключения сервиса/парка.
+  int slowMs = 4000;
   /// Внешняя остановка (кнопка в уведомлении), опрашивается между шагами.
   Future<bool> Function()? stopProbe;
   /// Журнал фактических нажатий (для приёмки раздела 10.2).
@@ -40,13 +44,32 @@ class Crawler {
   }
 
   /// Единственная точка нажатия. Бросает [ClickDenied] и останавливает обход.
-  Future<void> tapNode(SnapNode n, {bool parkDialog = false}) async {
+  Future<void> tapNode(SnapNode n, {bool parkDialog = false, bool slow = false, bool gesture = false}) async {
     _check();
     guardClick(n.label, parkDialog: parkDialog, parkName: parkName);
     final b = n.bounds;
     clicks.add(n.label);
-    log('Нажатие: ${n.label.replaceAll('\n', ' ⏎ ')}');
-    await device.tap((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+    log('Нажатие${gesture ? ' (жест)' : ''}: ${n.label.replaceAll('\n', ' ⏎ ')}');
+    await device.tap((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, gesture: gesture);
+    await Future<void>.delayed(Duration(milliseconds: slow ? slowMs : settleMs));
+  }
+
+  /// «Назад» с паузой на отрисовку.
+  Future<void> back() async {
+    _check();
+    await device.back();
+    await Future<void>.delayed(Duration(milliseconds: settleMs));
+  }
+
+  /// Ждёт, пока экран станет известным (не unknown и не чужое приложение), до [maxMs].
+  Future<bool> waitKnown({int maxMs = 15000}) async {
+    final end = DateTime.now().millisecondsSinceEpoch + maxMs;
+    while (DateTime.now().millisecondsSinceEpoch < end) {
+      final s = classifyScreen(await observe());
+      if (s != Screen.unknown && s != Screen.otherApp) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    }
+    return false;
   }
 
   SnapNode? find(List<SnapNode> nodes, RegExp re) {
@@ -62,7 +85,7 @@ class Crawler {
     var s = classifyScreen(nodes);
     for (var i = 0; i < backs && !want.contains(s); i++) {
       log('Экран $s вместо ожидаемого, «Назад»');
-      await device.back();
+      await back();
       nodes = await observe();
       s = classifyScreen(nodes);
     }

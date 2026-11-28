@@ -4,6 +4,9 @@ import 'package:share_plus/share_plus.dart';
 import '../app_state.dart';
 import '../core/device.dart';
 
+String _fmt(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
 class CollectTab extends StatelessWidget {
   final AppState s;
   const CollectTab(this.s, {super.key});
@@ -32,6 +35,7 @@ class CollectTab extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           SegmentedButton<String>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: 'food', label: Text('Еда')),
               ButtonSegment(value: 'delivery', label: Text('Доставка')),
@@ -48,16 +52,32 @@ class CollectTab extends StatelessWidget {
             Text('${s.daysBack}'),
             IconButton(onPressed: s.running ? null : () { s.daysBack++; s.save('daysBack', '${s.daysBack}'); }, icon: const Icon(Icons.add)),
             const Spacer(),
-            const Text('Перечитать всё'),
+            const Text('Перечитать всё', style: TextStyle(fontSize: 13)),
             Switch(value: s.force, onChanged: s.running ? null : (v) { s.force = v; s.save('force', v ? '1' : '0'); }),
           ]),
-          SizedBox(
-            height: 64,
-            child: FilledButton(
-              onPressed: !s.serviceEnabled && !s.running ? null : (s.running ? s.stop : s.startCollect),
-              child: Text(s.running ? 'Стоп' : 'Собрать', style: const TextStyle(fontSize: 22)),
+          const SizedBox(height: 12),
+          Center(
+            child: SizedBox(
+              width: 190,
+              height: 190,
+              child: FilledButton(
+                style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+                onPressed: !s.serviceEnabled && !s.running ? null : (s.running ? s.stop : s.startCollect),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(s.running ? Icons.stop : Icons.sync, size: 48),
+                  Text(s.running ? 'Стоп' : 'Синхронизация', style: const TextStyle(fontSize: 20)),
+                ]),
+              ),
             ),
           ),
+          const SizedBox(height: 8),
+          Center(
+            child: Text(
+              s.lastSync == null ? 'Синхронизаций ещё не было' : 'Последняя синхронизация: ${_fmt(s.lastSync!)}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          const SizedBox(height: 8),
           Row(children: [
             Expanded(child: OutlinedButton(onPressed: !s.serviceEnabled || s.running ? null : () => s.startVerifier(calibration: true), child: const Text('Калибровка'))),
             const SizedBox(width: 8),
