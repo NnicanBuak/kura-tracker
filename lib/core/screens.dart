@@ -53,7 +53,7 @@ final List<_Rule> _rules = [
   _Rule(Screen.dialogPartnership, [[_r(r'Выберите вариант партнёрства')]]),
   _Rule(Screen.dialogCooperation, [[_r(r'Выберите вариант сотрудничества')]]),
   _Rule(Screen.services, [[_r(r'Найти существующие профили')]]),
-  _Rule(Screen.deliveryTrip, [[_r(r'^Поездка\b'), _r(r'Сообщить о проблеме')]]),
+  _Rule(Screen.deliveryTrip, [[_r(r'^Поездка(?![А-Яа-яЁё])'), _r(r'Сообщить о проблеме')]]),
   _Rule(Screen.deliveryIncomeDay, [[_r(r'^День$'), _r(r'^Неделя$')]]),
   _Rule(Screen.deliveryMoney, [[_r(r'^Деньги$'), _r(r'^Слоты$'), _r(r'^Баланс')]]),
   _Rule(Screen.deliveryProfile, [[_r(r'Мои сервисы'), _r(r'^Слоты$')]]),
