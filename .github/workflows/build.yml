@@ -11,9 +11,25 @@ on:
         default: ''
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: false
+  # проверки main: новый коммит отменяет старую проверку; релизы не отменяются
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 jobs:
+  # Каждый коммит в main: только тесты и проверка компиляции всего кода (быстро, без APK).
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter pub get
+      - name: Компиляция (ошибки в любом файле lib/ и test/)
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test
+      - run: flutter test
+
+  # APK — только для релиза: ветка release-vN, тег vN или запуск вручную.
   apk:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
