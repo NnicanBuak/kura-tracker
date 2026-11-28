@@ -59,10 +59,42 @@ jobs:
         run: |
           mkdir -p ~/.android
           cp native/debug.keystore ~/.android/debug.keystore
+          # Явно задаём тот же стабильный ключ для release APK.
+          # Это не оставляет подпись на усмотрение шаблона Flutter.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "    buildTypes {"
+          block = """    signingConfigs {
+              create("kuraRelease") {
+                  keyAlias = "androiddebugkey"
+                  keyPassword = "android"
+                  storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+                  storePassword = "android"
+              }
+          }
+
+          """
+          if "signingConfigs.create("kuraRelease")" not in s:
+              if marker not in s:
+                  raise SystemExit("build.gradle.kts: buildTypes marker not found")
+              s = s.replace(marker, block + marker, 1)
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                        'signingConfig = signingConfigs.getByName("kuraRelease")', 1)
+          p.write_text(s)
+          PY
       - name: Сборка APK (повтор при сетевых сбоях Gradle)
         run: |
           ARGS="--release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}"
           flutter build apk $ARGS || { sleep 45; flutter build apk $ARGS; }
+      - name: Проверка APK перед публикацией
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          SDK="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$SDK/apksigner" verify --verbose "$APK"
+          "$SDK/zipalign" -c -v 4 "$APK"
       - name: Тег релиза
         id: tag
         run: |
