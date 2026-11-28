@@ -51,7 +51,7 @@ class _ProgramTabState extends State<ProgramTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Параметры программы'),
+        title: const Text('Параметры по умолчанию'),
         content: SingleChildScrollView(child: Column(children: [for (final e in ctl.entries) TextField(controller: e.value, decoration: InputDecoration(labelText: e.key))])),
         actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Отмена')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Сохранить'))],
       ),
@@ -69,6 +69,68 @@ class _ProgramTabState extends State<ProgramTab> {
     p.minHours = double.tryParse(t('Минимум часов')) ?? p.minHours;
     p.minPro = int.tryParse(t('Минимум «прошек»')) ?? p.minPro;
     await p.save(widget.s.store);
+    await _load();
+  }
+
+  String _modeText(PeriodStat x) =>
+      x.t.mode == PayMode.auto ? '${payModeRu[x.mode]} (авто${x.detected == null ? ', нет заказов' : ''})' : payModeRu[x.mode]!;
+
+  /// Условия периода: режим и все параметры стабильного дохода — свои для каждого периода.
+  Future<void> _editPeriod(PeriodStat x) async {
+    final t = x.t;
+    var mode = t.mode;
+    final ctl = {
+      'Ставка за час слота, ₽': TextEditingController(text: '${t.rateKop ~/ 100}'),
+      'Сразу за заказ, ₽': TextEditingController(text: '${t.perOrderKop ~/ 100}'),
+      'Заказов/ч для доплаты до ставки': TextEditingController(text: _n(t.thr1)),
+      'Заказов/ч для бонуса': TextEditingController(text: _n(t.thr2)),
+      'Бонус, %': TextEditingController(text: '${t.bonusPct}'),
+      'Минимум часов за период': TextEditingController(text: _n(t.minHours)),
+      'Минимум «прошек»': TextEditingController(text: '${t.minPro}'),
+      '«Прошки» в этом периоде': TextEditingController(text: '${x.pro}'),
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text('Период ${x.index}: ${ruDate(x.from)}–${ruDate(x.to)}'),
+          content: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Режим оплаты Еды'),
+              SegmentedButton<PayMode>(
+                segments: [for (final m in PayMode.values) ButtonSegment(value: m, label: Text(payModeRu[m]!))],
+                selected: {mode},
+                onSelectionChanged: (v) => set(() => mode = v.first),
+              ),
+              Text(
+                x.detected == null
+                    ? 'Авто: заказов с оплатой ещё нет — считается стабильным.'
+                    : 'Авто: по заказам похоже на «${payModeRu[x.detected]}» (стабильный — когда заказы стоят ровно ${t.perOrderKop ~/ 100} ₽).',
+                style: const TextStyle(fontSize: 12),
+              ),
+              for (final e in ctl.entries)
+                TextField(controller: e.value, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: e.key)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Отмена')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Сохранить')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    String v(String k) => ctl[k]!.text.trim().replaceAll(',', '.');
+    t.mode = mode;
+    t.rateKop = ((double.tryParse(v('Ставка за час слота, ₽')) ?? t.rateKop / 100) * 100).round();
+    t.perOrderKop = ((double.tryParse(v('Сразу за заказ, ₽')) ?? t.perOrderKop / 100) * 100).round();
+    t.thr1 = double.tryParse(v('Заказов/ч для доплаты до ставки')) ?? t.thr1;
+    t.thr2 = double.tryParse(v('Заказов/ч для бонуса')) ?? t.thr2;
+    t.bonusPct = int.tryParse(v('Бонус, %')) ?? t.bonusPct;
+    t.minHours = double.tryParse(v('Минимум часов за период')) ?? t.minHours;
+    t.minPro = int.tryParse(v('Минимум «прошек»')) ?? t.minPro;
+    await t.save(widget.s.store, x.index - 1);
+    await widget.s.store.setKv('pro|${x.index - 1}', '${int.tryParse(v('«Прошки» в этом периоде')) ?? x.pro}');
     await _load();
   }
 
@@ -108,12 +170,13 @@ class _ProgramTabState extends State<ProgramTab> {
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Текущий период ${cur.index}: ${ruDate(cur.from)}–${ruDate(cur.to)}', style: Theme.of(context).textTheme.titleSmall),
+              Text('Режим: ${_modeText(cur)}'),
               Text('Осталось дней: ${cur.daysLeft}'),
-              Text('Часы: ${_n(cur.hours)} из ${_n(cur.p.minHours)}  (не хватает ${_n(cur.hoursMissing)})'),
+              Text('Часы: ${_n(cur.hours)} из ${_n(cur.t.minHours)}  (не хватает ${_n(cur.hoursMissing)})'),
               Text('Заказов/час: ${_n(cur.ordersPerHour)}'),
-              Text('До порога 1 (${_n(cur.p.thr1)}): ещё ${cur.ordersMissing(cur.p.thr1)} заказов'),
-              Text('До порога 2 (${_n(cur.p.thr2)}): ещё ${cur.ordersMissing(cur.p.thr2)} заказов'),
-              Text('«Прошки»: ${cur.pro} из ${cur.p.minPro}'),
+              Text('До порога 1 (${_n(cur.t.thr1)}): ещё ${cur.ordersMissing(cur.t.thr1)} заказов'),
+              Text('До порога 2 (${_n(cur.t.thr2)}): ещё ${cur.ordersMissing(cur.t.thr2)} заказов'),
+              Text('«Прошки»: ${cur.pro} из ${cur.t.minPro}'),
               Text('Сейчас: ${cur.formulaStatus}. Гарантия ${formatMoney(cur.guaranteeKop)} + бонус ${formatMoney(cur.bonusKop)} − уже получено ${formatMoney(cur.receivedKop)} = доплата ${formatMoney(cur.payoutKop)}'),
             ]),
           ),
@@ -121,19 +184,20 @@ class _ProgramTabState extends State<ProgramTab> {
       Row(children: [
         Text('Периоды (только Еда)', style: Theme.of(context).textTheme.titleSmall),
         const Spacer(),
-        TextButton(onPressed: _editParams, child: const Text('Параметры')),
+        TextButton(onPressed: _editParams, child: const Text('По умолчанию')),
       ]),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(columns: const [
-          DataColumn(label: Text('№')), DataColumn(label: Text('Даты')), DataColumn(label: Text('Часы')), DataColumn(label: Text('Заказы')),
+          DataColumn(label: Text('№')), DataColumn(label: Text('Даты')), DataColumn(label: Text('Режим')), DataColumn(label: Text('Часы')), DataColumn(label: Text('Заказы')),
           DataColumn(label: Text('Зак./ч')), DataColumn(label: Text('Прошки')), DataColumn(label: Text('Гарантия')),
           DataColumn(label: Text('Бонус')), DataColumn(label: Text('Доплата')), DataColumn(label: Text('Статус')),
         ], rows: [
           for (final x in r.periods)
             DataRow(cells: [
               DataCell(Text('${x.index}')),
-              DataCell(Text('${ruDate(x.from)}–${ruDate(x.to)}')),
+              DataCell(Text('${ruDate(x.from)}–${ruDate(x.to)}'), onTap: () => _editPeriod(x)),
+              DataCell(Text(_modeText(x)), onTap: () => _editPeriod(x)),
               DataCell(Text(_n(x.hours))),
               DataCell(Text('${x.orders}')),
               DataCell(Text(_n(x.ordersPerHour))),
@@ -147,7 +211,7 @@ class _ProgramTabState extends State<ProgramTab> {
       ),
       const Padding(
         padding: EdgeInsets.only(top: 8),
-        child: Text('Доплата = max(0, гарантия + бонус − заказы × 100 ₽). Нажмите на «Прошки», чтобы ввести значение.', style: TextStyle(fontSize: 12)),
+        child: Text('Стабильный: сразу 100 ₽ за заказ, в конце периода доплата = max(0, часы × ставка (+ бонус %) − уже полученное). Динамический: платится стоимость заказа, доплат нет. Нажмите на даты или режим периода, чтобы изменить его условия.', style: TextStyle(fontSize: 12)),
       ),
     ]);
   }
