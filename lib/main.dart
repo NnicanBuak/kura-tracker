@@ -3,6 +3,7 @@ import 'app_state.dart';
 import 'data/store.dart';
 import 'ui/collect_tab.dart';
 import 'ui/orders_tab.dart';
+import 'ui/program_tab.dart';
 import 'ui/settings_screen.dart';
 import 'ui/summary_tab.dart';
 
@@ -60,7 +61,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       CollectTab(widget.s),
       SummaryTab(widget.s),
       OrdersTab(widget.s),
-      const Center(child: Text('Программа: в разработке')),
+      ProgramTab(widget.s),
     ];
     return Scaffold(
       appBar: AppBar(title: Text(_tabs[_i]), actions: [
