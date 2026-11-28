@@ -155,8 +155,9 @@ class SlotOrderRow {
   final double? coef; // «коэф 1.0» — признак стабильного режима
   final int? pct; // «доплата 85%» — признак динамического режима
   SlotOrderRow(this.time, this.place, this.amount, this.coef, this.pct);
-  /// 'stable' | 'dynamic' | null
-  String? get mode => coef != null ? 'stable' : pct != null ? 'dynamic' : null;
+  /// Режим по надписи в строке: «коэф» — стабильный; иначе динамический
+  /// («доплата N%» бывает не у всех заказов динамического режима).
+  String get mode => coef != null ? 'stable' : 'dynamic';
 }
 
 SlotOrderRow? parseSlotOrderRow(String label) {
@@ -167,10 +168,10 @@ SlotOrderRow? parseSlotOrderRow(String label) {
   double? coef;
   int? pct;
   for (final x in parts.skip(1)) {
-    final c = RegExp(r'^коэф\.?\s*([\d.,]+)', caseSensitive: false).firstMatch(x);
+    final c = RegExp(r'^коэф\.?\s*([\d.,]*)', caseSensitive: false).firstMatch(x);
     final d = RegExp(r'^доплата\s*(\d+)\s*%', caseSensitive: false).firstMatch(x);
     if (c != null) {
-      coef = double.tryParse(c.group(1)!.replaceAll(',', '.'));
+      coef = double.tryParse(c.group(1)!.replaceAll(',', '.')) ?? 1.0;
     } else if (d != null) {
       pct = int.parse(d.group(1)!);
     } else if (amount == null && isPureMoney(x)) {

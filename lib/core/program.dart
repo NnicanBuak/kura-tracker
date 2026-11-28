@@ -97,16 +97,13 @@ class PeriodTerms {
   }
 }
 
-/// Режим по собранным заказам. Главный признак — отметка в строке слота:
-/// «коэф 1.0» = стабильный, «доплата N%» = динамический. Если отметок нет —
-/// по сумме: почти все оплаты ровно «за заказ» (100 ₽) — стабильный.
+/// Режим по собранным заказам — по надписи в строке заказа в слоте:
+/// «коэф» = стабильный, иначе («доплата N%» или без надписи) = динамический.
+/// Заказов со строкой слота нет — режим неизвестен (null).
 PayMode? detectMode(List<int> payments, int perOrderKop, {List<String> marks = const []}) {
+  if (marks.isEmpty) return null;
   final st = marks.where((m) => m == 'stable').length;
-  final dy = marks.where((m) => m == 'dynamic').length;
-  if (st + dy > 0) return st >= dy ? PayMode.stable : PayMode.dynamic;
-  if (payments.isEmpty) return null;
-  final fixed = payments.where((x) => x == perOrderKop).length;
-  return fixed >= payments.length * 0.8 ? PayMode.stable : PayMode.dynamic;
+  return st * 2 >= marks.length ? PayMode.stable : PayMode.dynamic;
 }
 
 class PeriodStat {

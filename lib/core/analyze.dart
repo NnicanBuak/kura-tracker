@@ -59,8 +59,8 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
     if (screen == Screen.foodSlot) {
       final so = parseSlotOrderRow(l);
       if (so != null && so.amount != null) {
-        if (so.mode != null) slotModes.add(so.mode!);
-        final mark = so.coef != null ? 'коэф ${so.coef} — стабильный' : so.pct != null ? 'доплата ${so.pct}% — динамический' : '';
+        slotModes.add(so.mode);
+        final mark = so.coef != null ? 'коэф ${so.coef} — стабильный' : so.pct != null ? 'доплата ${so.pct}% — динамический' : 'без коэф — динамический';
         return 'Заказ ${so.time} · ${formatMoney(so.amount!)}${mark.isEmpty ? '' : ' · $mark'}';
       }
       if (l.startsWith('Пропущено время')) {
@@ -114,7 +114,7 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
     case Screen.foodSlot:
       if (slotModes.isNotEmpty) {
         final st = slotModes.where((m) => m == 'stable').length;
-        lines.add('Режим слота: ${st >= slotModes.length - st ? 'стабильный (коэф у заказов)' : 'динамический (доплаты %)'}');
+        lines.add('Режим слота: ${st >= slotModes.length - st ? 'стабильный («коэф»)' : 'динамический («доплата»)'}');
       }
       final amounts = [for (final n in nodes) parseSlotOrderRow(n.label)?.amount].whereType<int>().toList();
       if (amounts.isNotEmpty) lines.add('Заказов на экране: ${amounts.length}, сумма ${formatMoney(amounts.fold(0, (a, b) => a + b))}');

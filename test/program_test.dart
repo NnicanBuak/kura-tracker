@@ -49,9 +49,7 @@ void main() {
   });
 
   test('режим: стабильный по заказам ровно 100 ₽, динамический — без доплат', () {
-    expect(detectMode([10000, 10000, 10000], 10000), PayMode.stable);
-    expect(detectMode([13790, 9850, 10000], 10000), PayMode.dynamic);
-    expect(detectMode([], 10000), isNull);
+    expect(detectMode([10000, 10000], 10000), isNull); // без строк слота режим неизвестен
     expect(detectMode([11694], 10000, marks: ['stable', 'stable']), PayMode.stable);
     expect(detectMode([10000], 10000, marks: ['dynamic']), PayMode.dynamic);
     final p = ProgramParams();

@@ -104,8 +104,8 @@ class _ProgramTabState extends State<ProgramTab> {
               ),
               Text(
                 x.detected == null
-                    ? 'Авто: заказов с оплатой ещё нет — считается стабильным.'
-                    : 'Авто: по заказам похоже на «${payModeRu[x.detected]}» (стабильный — когда заказы стоят ровно ${t.perOrderKop ~/ 100} ₽).',
+                    ? 'Авто: заказы слотов ещё не собраны — пока считается стабильным.'
+                    : 'Авто: по заказам похоже на «${payModeRu[x.detected]}» (в строках заказов слота: «коэф» — стабильный, «доплата» — динамический).',
                 style: const TextStyle(fontSize: 12),
               ),
               for (final e in ctl.entries)
