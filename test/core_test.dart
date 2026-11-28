@@ -63,4 +63,8 @@ void main() {
     expect(() => guardClick('Чужой парк', parkDialog: true, parkName: 'Дарк Парк'), throwsA(isA<ClickDenied>()));
     expect(() => guardClick('Зарегистрироваться в другой парк', parkDialog: true, parkName: 'Дарк Парк'), throwsA(isA<ClickDenied>()));
   });
+  test('подробности стоимости заказа: пары название → сумма', () {
+    expect(parseMoneyPairs(['Стоимость заказа', 'Базовая стоимость\n80,00 ₽', 'За расстояние', '21,24 ₽', 'Понятно']),
+        {'Базовая стоимость': 8000, 'За расстояние': 2124});
+  });
 }

@@ -431,6 +431,38 @@ class Collector {
     return checks;
   }
 
+  static final _orderAllow = [RegExp(r'^Оплата за заказ'), RegExp(r'^Стоимость заказа')];
+
+  /// Экран заказа Еды: раскрыть «Оплата за заказ» (если свёрнута), прочитать оба экрана,
+  /// затем нажать «Стоимость заказа» и прочитать её подробности.
+  Future<(List<String>, Map<String, int>)> _readFoodOrderScreens() async {
+    var nodes = await c.observe();
+    if (c.find(nodes, RegExp(r'^Стоимость заказа')) == null) {
+      final pay = c.find(nodes, RegExp(r'^Оплата за заказ'));
+      if (pay != null) await c.tapNode(pay, extraAllowed: _orderAllow);
+    }
+    final labels = await c.readTwoScreens();
+    var parts = <String, int>{};
+    nodes = await c.scrollTop();
+    final cost = c.find(nodes, RegExp(r'^Стоимость заказа'));
+    if (cost == null) {
+      log('Заказ: строки «Стоимость заказа» нет');
+      return (labels, parts);
+    }
+    final before = nodes.map((n) => n.label).toSet();
+    await c.tapNode(cost, extraAllowed: _orderAllow);
+    final after = await c.observe();
+    final fresh = after.map((n) => n.label).where((l) => !before.contains(l)).toList();
+    parts = parseMoneyPairs(fresh.isEmpty ? after.map((n) => n.label).toList() : fresh);
+    log('Стоимость заказа: ${parts.isEmpty ? 'подробностей не найдено' : parts.entries.map((e) => '${e.key} ${formatMoney(e.value)}').join(', ')}');
+    // открылся отдельный экран/шторка — закрыть «Назад»; раскрылось на месте — остаёмся
+    if (classifyScreen(after) != Screen.foodOrder) {
+      await c.back();
+      await c.expect({Screen.foodOrder}, backs: 1);
+    }
+    return ([...labels, ...fresh], parts);
+  }
+
   Future<SnapNode?> _findByPrefix(String prefix) async {
     final nodes = await c.observe();
     for (final n in nodes) {
@@ -479,7 +511,7 @@ class Collector {
       if (tgt == null) { log('Заказ $hhmm не найден'); continue; }
       await c.tapNode(tgt);
       await c.expect({Screen.foodOrder}, backs: 0);
-      final labels = await c.readTwoScreens();
+      final (labels, costParts) = await _readFoodOrderScreens();
       final fo = parseFoodOrder(labels);
       final okey = '$key|$hhmm';
       final sr = parseSlotOrderRow(label);
@@ -487,7 +519,7 @@ class Collector {
         'place': sr?.place, 'rowAmount': sr?.amount, 'coef': sr?.coef, 'rowPct': sr?.pct, 'mode': sr?.mode,
         'time': hhmm, 'slot': key, 'number': fo.number, 'from': fo.from, 'to': fo.to, 'payment': fo.payment, 'cost': fo.cost,
         'waiting': fo.waiting, 'surcharge': fo.surcharge, 'pct': fo.surchargePct, 'km': fo.km, 'kg': fo.kg, 'start': fo.start, 'end': fo.end,
-        'fields': fo.fields,
+        'fields': fo.fields, 'costParts': costParts,
       });
       if (fo.payment != null) amounts.add(fo.payment!);
       sum.orders++;

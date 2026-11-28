@@ -192,6 +192,23 @@ class FoodOrder {
   FoodOrder({this.number, this.from, this.to, this.status, this.start, this.end, this.payment, this.cost, this.waiting, this.surcharge, this.km, this.kg, this.surchargePct, this.fields = const {}});
 }
 
+/// Пары «название → сумма» из потока строк (подробности стоимости заказа и т. п.).
+Map<String, int> parseMoneyPairs(List<String> labels) {
+  final lines = <String>[
+    for (final l in labels)
+      for (final x in l.split('\n'))
+        if (x.trim().isNotEmpty) x.trim(),
+  ];
+  final out = <String, int>{};
+  for (var i = 0; i + 1 < lines.length; i++) {
+    final k = lines[i];
+    if (isPureMoney(k) || !isPureMoney(lines[i + 1])) continue;
+    out.putIfAbsent(k, () => parseMoney(lines[i + 1])!);
+    i++;
+  }
+  return out;
+}
+
 /// Заказ Еды: два экрана (до и после прокрутки) -> одна запись (ТЗ 5.4).
 /// На телефоне ключ и значение бывают как одной подписью («Стоимость заказа⏎101,24 ₽»),
 /// так и отдельными узлами («Стоимость заказа», «101,24 ₽») — поэтому разбираем
