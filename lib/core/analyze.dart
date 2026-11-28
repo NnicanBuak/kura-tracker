@@ -48,6 +48,13 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
   var totalMarked = false;
 
   final slotModes = <String>[];
+  // заказ Еды: суммы бывают отдельными узлами — подписываем их по полю, к которому они относятся
+  final orderValueKey = <String, String>{};
+  if (screen == Screen.foodOrder) {
+    final fo = parseFoodOrder(labels);
+    fo.fields.forEach((k, v) => orderValueKey.putIfAbsent(v, () => k));
+    if (fo.surcharge != null) orderValueKey.putIfAbsent(formatMoney(fo.surcharge!), () => 'Доплата ${fo.surchargePct}%');
+  }
   String? describe(String l) {
     if (screen == Screen.foodSlot) {
       final so = parseSlotOrderRow(l);
@@ -64,6 +71,10 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
       if (l.startsWith('Заказы\n')) return 'Сумма заказов слота: ${l.split('\n').last}';
       final head = RegExp(r'^Слот:\s*(.+?)\n(\d+)').firstMatch(l);
       if (head != null) return 'Слот ${head.group(2)} · ${head.group(1)}';
+    }
+    if (screen == Screen.foodOrder && isPureMoney(l)) {
+      final k = orderValueKey[l.trim()] ?? orderValueKey[formatMoney(parseMoney(l)!)];
+      if (k != null) return '$k: ${formatMoney(parseMoney(l)!)}';
     }
     final row = parseDayRow(l);
     if (row != null) {
@@ -110,7 +121,11 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
       break;
     case Screen.foodOrder:
       final o = parseFoodOrder(labels);
-      lines.add('Заказ ${o.number ?? '—'} · оплата ${o.payment == null ? '—' : formatMoney(o.payment!)}');
+      String mo(int? v) => v == null ? '—' : formatMoney(v);
+      lines.add('Оплата ${mo(o.payment)} = стоимость ${mo(o.cost)} + ожидание ${mo(o.waiting)} + доплата ${o.surchargePct == null ? '—' : '${o.surchargePct}% ${mo(o.surcharge)}'}');
+      lines.add('Откуда: ${o.from ?? '—'} · Куда: ${o.to ?? '—'}');
+      lines.add('${o.km == null ? '' : '${o.km} км · '}${o.kg == null ? '' : '${o.kg} кг · '}${o.status ?? ''}${o.number == null ? '' : ' · № ${o.number}'}');
+      if (o.start != null || o.end != null) lines.add('Время: ${o.start ?? '—'} – ${o.end ?? '—'}');
       if (o.payment != null && o.cost != null) checks.add(rec.foodOrder(o));
       break;
     case Screen.deliveryIncomeDay:

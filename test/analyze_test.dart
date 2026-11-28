@@ -81,4 +81,30 @@ void main() {
     expect(classifyScreen(nodes), Screen.foodDistricts);
     expect(parseDistricts(nodes), ['Таганская', 'Коммунарка', 'Пражская - Аннино', 'Бирюлёво Западное']);
   });
+
+  test('заказ Еды: поля отдельными узлами (как на телефоне)', () {
+    final labels = [
+      'Заказ', 'Откуда', 'Варшавское шоссе, 135Б', 'Куда', 'Дорожная улица, 46к5',
+      'Оплата за заказ', '157,49 ₽', 'Стоимость заказа', '101,24 ₽', 'Платное ожидание', '30,00 ₽',
+      'Доплата 20%', '26,25 ₽', 'Детали', 'Расстояние', '1,3 км', 'Вес', '0,5 кг', 'Статус', 'Завершён',
+    ];
+    final o = parseFoodOrder(labels);
+    expect(o.payment, 15749);
+    expect(o.cost, 10124);
+    expect(o.waiting, 3000);
+    expect(o.surcharge, 2625);
+    expect(o.surchargePct, 20);
+    expect(o.km, 1.3);
+    expect(o.kg, 0.5);
+    expect(o.from, 'Варшавское шоссе, 135Б');
+    expect(o.status, 'Завершён');
+    final a = analyzeScreen(labels.map((l) => SnapNode(l, bounds: const [0, 0, 10, 10])).toList());
+    expect(a.screen, Screen.foodOrder);
+    expect(a.missed, 0);
+    expect(a.checks.single.ok, isTrue);
+    // и одной подписью тоже
+    final b = parseFoodOrder(['Заказ', 'Оплата за заказ\n157,49 ₽', 'Стоимость заказа\n101,24 ₽', 'Доплата 20%\n26,25 ₽']);
+    expect(b.payment, 15749);
+    expect(b.surcharge, 2625);
+  });
 }

@@ -187,20 +187,38 @@ class FoodOrder {
   final int? payment, cost, waiting, surcharge;
   final double? km, kg;
   final int? surchargePct;
-  FoodOrder({this.number, this.from, this.to, this.status, this.start, this.end, this.payment, this.cost, this.waiting, this.surcharge, this.km, this.kg, this.surchargePct});
+  /// Все пары «поле → значение» с экрана, в том числе незнакомые (чтобы ничего не терять).
+  final Map<String, String> fields;
+  FoodOrder({this.number, this.from, this.to, this.status, this.start, this.end, this.payment, this.cost, this.waiting, this.surcharge, this.km, this.kg, this.surchargePct, this.fields = const {}});
 }
 
 /// Заказ Еды: два экрана (до и после прокрутки) -> одна запись (ТЗ 5.4).
+/// На телефоне ключ и значение бывают как одной подписью («Стоимость заказа⏎101,24 ₽»),
+/// так и отдельными узлами («Стоимость заказа», «101,24 ₽») — поэтому разбираем
+/// сплошной поток строк всех подписей подряд.
 FoodOrder parseFoodOrder(List<String> labels) {
+  final lines = <String>[
+    for (final l in labels)
+      for (final x in l.split('\n'))
+        if (x.trim().isNotEmpty) x.trim(),
+  ];
   final m = <String, String>{};
   int? surcharge;
   int? pct;
-  for (final l in labels) {
-    m.addAll(kv(l, known: _detailKeys));
-    final d = RegExp(r'^Доплата (\d+)%\n(.+)$', dotAll: true).firstMatch(l);
-    if (d != null) {
+  for (var i = 0; i < lines.length; i++) {
+    final key = lines[i];
+    final next = i + 1 < lines.length ? lines[i + 1] : null;
+    final d = RegExp(r'^Доплата\s*(\d+)\s*%$').firstMatch(key);
+    if (d != null && next != null && isPureMoney(next)) {
       pct = int.parse(d.group(1)!);
-      surcharge = parseMoney(d.group(2)!);
+      surcharge = parseMoney(next);
+      i++;
+      continue;
+    }
+    if (next == null || m.containsKey(key)) continue;
+    if (_detailKeys.contains(key) || (isPureMoney(next) && parseMoney(key) == null && !RegExp(r'^\d').hasMatch(key))) {
+      m[key] = next;
+      i++;
     }
   }
   return FoodOrder(
@@ -210,6 +228,7 @@ FoodOrder parseFoodOrder(List<String> labels) {
     cost: m['Стоимость заказа'] == null ? null : parseMoney(m['Стоимость заказа']!),
     waiting: m['Платное ожидание'] == null ? null : parseMoney(m['Платное ожидание']!),
     surcharge: surcharge, surchargePct: pct, km: _num(m['Расстояние']), kg: _num(m['Вес']),
+    fields: m,
   );
 }
 

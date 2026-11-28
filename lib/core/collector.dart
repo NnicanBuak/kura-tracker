@@ -487,6 +487,7 @@ class Collector {
         'place': sr?.place, 'rowAmount': sr?.amount, 'coef': sr?.coef, 'rowPct': sr?.pct, 'mode': sr?.mode,
         'time': hhmm, 'slot': key, 'number': fo.number, 'from': fo.from, 'to': fo.to, 'payment': fo.payment, 'cost': fo.cost,
         'waiting': fo.waiting, 'surcharge': fo.surcharge, 'pct': fo.surchargePct, 'km': fo.km, 'kg': fo.kg, 'start': fo.start, 'end': fo.end,
+        'fields': fo.fields,
       });
       if (fo.payment != null) amounts.add(fo.payment!);
       sum.orders++;
