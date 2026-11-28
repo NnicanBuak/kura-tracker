@@ -100,4 +100,58 @@ class Crawler {
     }
     return parseDay(snaps, food: food);
   }
+
+  /// Горизонтальный свайп полосы дней на высоте [y]; right=true — к более старым.
+  Future<void> swipeStrip(List<SnapNode> nodes, double y, {bool right = true}) async {
+    final (w, _) = _size(nodes);
+    if (right) {
+      await device.swipe(w * .2, y, w * .8, y, 350);
+    } else {
+      await device.swipe(w * .8, y, w * .2, y, 350);
+    }
+  }
+
+  bool visibleRow(List<SnapNode> nodes, SnapNode n) {
+    final (_, h) = _size(nodes);
+    final cy = (n.bounds[1] + n.bounds[3]) / 2;
+    return cy > h * .12 && cy < h * .88;
+  }
+
+  /// Ищет узел по подписи: сначала в видимой части, иначе прокрутка к началу и поиск вниз (4.5).
+  Future<SnapNode?> findRow(String label) async {
+    var nodes = await observe();
+    SnapNode? hit() {
+      for (final n in nodes) {
+        if (n.label == label && visibleRow(nodes, n)) return n;
+      }
+      return null;
+    }
+    var n = hit();
+    if (n != null) return n;
+    for (var i = 0; i < 8; i++) {
+      final sig = nodes.map((x) => x.label).join('|');
+      await swipeDown(nodes);
+      final next = await observe();
+      if (next.map((x) => x.label).join('|') == sig) break;
+      nodes = next;
+    }
+    for (var i = 0; i < 16; i++) {
+      n = hit();
+      if (n != null) return n;
+      final sig = nodes.map((x) => x.label).join('|');
+      await swipeUp(nodes);
+      final next = await observe();
+      if (next.map((x) => x.label).join('|') == sig) break;
+      nodes = next;
+    }
+    return null;
+  }
+
+  /// Два снимка одного экрана: до и после прокрутки вверх (детали заказа).
+  Future<List<String>> readTwoScreens() async {
+    final a = await observe();
+    await swipeUp(a);
+    final b = await observe();
+    return [...a.map((n) => n.label), ...b.map((n) => n.label)];
+  }
 }

@@ -10,7 +10,7 @@ final List<RegExp> _allowed = [
   RegExp(r'^Часы\n'),
   RegExp(r'^День$'),
   RegExp(r'^Мои сервисы$', caseSensitive: false),
-  RegExp(r'^(Еда|Доставка)$'),
+  RegExp(r'^(Еда|Доставка)(\n|$)'),
   RegExp(r'^Заказы\n', dotAll: true),
   // ячейки полосы дней: «[сумма\n]день\nМес»
   RegExp(r'^(?:[\d  ,.−-]+\n)?\d{1,2}\n[А-Яа-я]{3}$'),
