@@ -1,0 +1,86 @@
+import 'package:flutter/foundation.dart';
+import 'core/collector.dart';
+import 'core/crawler.dart';
+import 'core/device.dart';
+import 'data/store.dart';
+
+/// Общее состояние приложения: хранилище, настройки, ход сбора.
+class AppState extends ChangeNotifier {
+  final Store store;
+  AppState(this.store);
+
+  bool running = false;
+  bool serviceEnabled = false;
+  final List<String> logLines = [];
+  String progress = '';
+  String summary = '';
+  Crawler? _crawler;
+
+  // настройки сбора
+  String serviceChoice = 'both'; // food | delivery | both
+  int daysBack = 7;
+  bool force = false;
+  String parkName = 'дарк парк';
+  bool switchService = true;
+  int thresholdKop = 50000; // порог ₽/час
+
+  Future<void> load() async {
+    daysBack = int.tryParse(await store.getKv('daysBack') ?? '') ?? 7;
+    parkName = await store.getKv('parkName') ?? 'дарк парк';
+    serviceChoice = await store.getKv('service') ?? 'both';
+    switchService = (await store.getKv('switchService') ?? '1') == '1';
+    thresholdKop = int.tryParse(await store.getKv('threshold') ?? '') ?? 50000;
+    await refreshService();
+  }
+
+  Future<void> save(String k, String v) async {
+    await store.setKv(k, v);
+    notifyListeners();
+  }
+
+  Future<void> refreshService() async {
+    try {
+      serviceEnabled = await ChannelDevice.isServiceEnabled();
+    } catch (_) {
+      serviceEnabled = false;
+    }
+    notifyListeners();
+  }
+
+  void _log(String s) {
+    logLines.add(s);
+    if (logLines.length > 500) logLines.removeAt(0);
+    notifyListeners();
+  }
+
+  Future<void> startCollect({String? onlyService, DateTime? onlyDate}) async {
+    if (running) return;
+    running = true;
+    summary = '';
+    logLines.clear();
+    notifyListeners();
+    final crawler = Crawler(ChannelDevice(), _log, parkName: parkName);
+    _crawler = crawler;
+    final col = Collector(crawler, store, _log, onProgress: (p) {
+      progress = p;
+      notifyListeners();
+    });
+    await ChannelDevice.launchYaPro();
+    await Future<void>.delayed(const Duration(seconds: 2));
+    final sum = await col.run(CollectOptions(
+      services: onlyService != null ? {onlyService} : serviceChoice == 'both' ? {'food', 'delivery'} : {serviceChoice},
+      daysBack: daysBack,
+      dates: onlyDate == null ? null : [onlyDate],
+      force: force || onlyDate != null,
+      switchService: switchService,
+    ));
+    summary = sum.stoppedBecause == null ? sum.toString() : '${sum.toString()}. Остановлено: ${sum.stoppedBecause}';
+    running = false;
+    _crawler = null;
+    notifyListeners();
+  }
+
+  void stop() {
+    _crawler?.stopRequested = true;
+  }
+}

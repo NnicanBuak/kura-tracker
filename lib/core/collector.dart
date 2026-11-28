@@ -1,4 +1,3 @@
-import 'analytics.dart';
 import 'crawler.dart';
 import 'dates.dart';
 import 'parsers.dart';
@@ -12,7 +11,8 @@ class CollectOptions {
   final int daysBack;
   final bool force;
   final bool switchService;
-  const CollectOptions({required this.services, this.daysBack = 7, this.force = false, this.switchService = true});
+  final List<DateTime>? dates; // явный список дат (перечитать день)
+  const CollectOptions({required this.services, this.daysBack = 7, this.force = false, this.switchService = true, this.dates});
 }
 
 class CollectSummary {
@@ -59,7 +59,7 @@ class Collector {
   Future<void> _service(String svc, CollectOptions o, CollectSummary sum) async {
     await _toIncomeDay(svc, o);
     final today = now();
-    final dates = [for (var i = 0; i < o.daysBack; i++) DateTime(today.year, today.month, today.day - i)];
+    final dates = o.dates ?? [for (var i = 0; i < o.daysBack; i++) DateTime(today.year, today.month, today.day - i)];
     for (final d in dates) {
       onProgress?.call('${svc == 'food' ? 'Еда' : 'Доставка'}: ${ruDate(d)}');
       var ok = false;
@@ -252,8 +252,7 @@ class Collector {
   }
 
   Future<List<rec.Check>> _readTrip(DateTime d, DayRow row, String key, CollectSummary sum) async {
-    final node = await c.findRow('${row.time}\n${row.title}\n${row.category != null ? '' : _amt(row)}'.replaceAll(RegExp(r'\n$'), ''));
-    final target = node ?? await _findByPrefix('${row.time}\n${row.title}');
+    final target = await _findByPrefix('${row.time}\n${row.title}') ?? await c.findRow(_rowLabelGuess(row));
     if (target == null) throw 'строка не найдена';
     await c.tapNode(target);
     await c.expect({Screen.deliveryTrip}, backs: 0);
@@ -270,8 +269,6 @@ class Collector {
     await c.expect({Screen.deliveryIncomeDay});
     return checks;
   }
-
-  String _amt(DayRow r) => formatMoneyRaw(r.amount);
 
   Future<SnapNode?> _findByPrefix(String prefix) async {
     final nodes = await c.observe();
@@ -346,7 +343,7 @@ class Collector {
   String _rowLabelGuess(DayRow r) => '${r.time}\n${r.title}\n${formatMoneyRaw(r.amount)}';
 
   List<SnapNode> _slotOrderRows(List<SnapNode> nodes) =>
-      nodes.where((n) => RegExp(r'^\d{2}:\d{2}\n').hasMatch(n.label) && n.clickable).toList();
+      nodes.where((n) => RegExp(r'^\d{2}:\d{2}\n').hasMatch(n.label)).toList();
 }
 
 /// Сумма так, как её пишет Яндекс Про в подписях строк (для поиска): «222,91 ₽».
