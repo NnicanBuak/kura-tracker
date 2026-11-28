@@ -76,11 +76,12 @@ Future<List<OrderItem>> loadOrders(Store st, {String? service, String? from, Str
     if (service == null || service == 'delivery') ...await st.list('trip', from: from, to: to),
   ];
   final dist = await st.kvPrefix('district|');
+  final def = await st.getKv('defaultDistrict');
   final out = <OrderItem>[];
   for (final r in recs) {
     final it = itemFrom(r);
     if (it == null) continue;
-    it.district = dist[it.distKey];
+    it.district = dist[it.distKey] ?? (def == null || def.isEmpty ? null : def);
     out.add(it);
   }
   out.sort((a, b) {

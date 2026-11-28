@@ -125,6 +125,50 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Список районов из Яндекс Про: Главная Еды → Расписание → «Добавить слот» → «Районы».
+  /// Возвращает сообщение для пользователя.
+  Future<String> updateDistricts() async {
+    if (running) return 'Сначала дождитесь конца синхронизации';
+    running = true;
+    notifyListeners();
+    final crawler = Crawler(ChannelDevice(), _log, parkFood: parkFood, parkDelivery: parkDelivery)..stopProbe = ChannelDevice.isStopRequested;
+    _crawler = crawler;
+    String msg;
+    try {
+      await ChannelDevice.resetStop();
+      await ChannelDevice.setCollecting(true);
+      ChannelDevice.overlay.setMethodCallHandler((c) async {
+        if (c.method == 'onButton') stop();
+      });
+      await ChannelDevice.overlay.invokeMethod('showPanel', {'title': 'Районы', 'text': 'Открываю расписание и список районов. Слот не добавляется.', 'buttons': ['Стоп']});
+      await ChannelDevice.launchYaPro();
+      await Future<void>.delayed(const Duration(seconds: 4));
+      final names = await Collector(crawler, store, _log).collectDistricts();
+      if (names.isEmpty) {
+        msg = 'Районы не найдены';
+      } else {
+        final old = (await store.getKv('districts') ?? '').split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty);
+        final merged = [...names, ...old.where((o) => !names.contains(o) && o != 'Другое'), 'Другое'];
+        await store.setKv('districts', merged.join('\n'));
+        msg = 'Районов найдено: ${names.length}';
+      }
+    } on CrawlStopped catch (e) {
+      msg = 'Остановлено: ${e.reason}';
+    } catch (e) {
+      msg = 'Ошибка: $e';
+    }
+    _log(msg);
+    try {
+      await ChannelDevice.setCollecting(false);
+      await ChannelDevice.overlay.invokeMethod('clear');
+      await ChannelDevice.bringToFront();
+    } catch (_) {}
+    running = false;
+    _crawler = null;
+    notifyListeners();
+    return msg;
+  }
+
   Verifier? verifier;
 
   /// Вкладка, которую нужно открыть (1 = «Сводка» после синхронизации).

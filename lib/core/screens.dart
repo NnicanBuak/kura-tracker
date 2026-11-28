@@ -16,6 +16,8 @@ enum Screen {
   foodMoney,
   foodProfile,
   foodHome,
+  foodSchedule,
+  foodDistricts,
   otherApp,
   unknown,
 }
@@ -66,6 +68,8 @@ final List<_Rule> _rules = [
   ]),
   _Rule(Screen.foodMoney, [[_r(r'^Деньги\nПоддержка$'), _r(r'^Баланс')]]),
   _Rule(Screen.foodProfile, [[_r(r'Мои сервисы'), _r(r'^Главная$')]]),
+  _Rule(Screen.foodSchedule, [[_r(r'^Расписание$'), _r(r'^Добавить слот$')]]),
+  _Rule(Screen.foodDistricts, [[_r(r'^Районы$'), _r(r'^Поиск')]]),
   _Rule(Screen.foodHome, [[_r(r'Расписание'), _r(r'Часы|Задания для вас')]]),
 ];
 
@@ -100,6 +104,23 @@ String screenTitle(Screen s) => const {
       Screen.foodMoney: 'Еда · Деньги',
       Screen.foodProfile: 'Еда · профиль',
       Screen.foodHome: 'Еда · главный экран',
+      Screen.foodSchedule: 'Еда · расписание',
+      Screen.foodDistricts: 'Еда · выбор района',
       Screen.otherApp: 'другое приложение',
       Screen.unknown: 'экран не распознан',
     }[s]!;
+
+/// Список районов с экрана «Районы» (Расписание → Добавить слот).
+/// Подписи вида «Таганская» или «Таганская⏎Много заказов»; служебные строки отбрасываются.
+List<String> parseDistricts(List<SnapNode> nodes) {
+  final out = <String>[];
+  final skip = RegExp(r'^(Районы|Поиск.*|Много заказов|Назад)$', caseSensitive: false);
+  for (final n in nodes) {
+    final first = n.label.split('\n').first.trim();
+    if (first.isEmpty || skip.hasMatch(first) || first.length > 60) continue;
+    if (RegExp(r'\d').hasMatch(first) || first.contains('₽')) continue;
+    if (!RegExp(r'^[А-ЯЁA-Z]').hasMatch(first)) continue;
+    if (!out.contains(first)) out.add(first);
+  }
+  return out;
+}

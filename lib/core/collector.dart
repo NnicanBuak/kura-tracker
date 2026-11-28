@@ -90,6 +90,75 @@ class Collector {
     }
   }
 
+  // ---- районы (Главная Еды → Расписание → «Добавить слот» → «Районы») ----
+
+  /// Только чтение: открывает список районов, листает его и возвращается «Назад».
+  /// Слот при этом не добавляется — район не выбирается.
+  Future<List<String>> collectDistricts() async {
+    final allow = [RegExp(r'^Расписание$'), RegExp(r'^Добавить слот$')];
+    var switched = false;
+    for (var step = 0; step < 20; step++) {
+      var nodes = await c.observe();
+      var s = classifyScreen(nodes);
+      if (s == Screen.unknown || s == Screen.otherApp) {
+        if (await c.waitKnown()) {
+          nodes = await c.observe();
+          s = classifyScreen(nodes);
+        }
+      }
+      log('Экран: ${screenTitle(s)}');
+      if (s == Screen.foodDistricts) {
+        final names = <String>[];
+        var prev = '';
+        for (var i = 0; i < 20; i++) {
+          final sig = nodes.map((n) => n.label).join('|');
+          if (sig == prev) break;
+          prev = sig;
+          for (final d in parseDistricts(nodes)) {
+            if (!names.contains(d)) names.add(d);
+          }
+          await c.swipeUp(nodes);
+          nodes = await c.observe();
+        }
+        await c.back(); // к расписанию, без выбора района
+        await c.back();
+        return names;
+      }
+      if (s == Screen.foodSchedule) {
+        // нижняя большая кнопка «Добавить слот»
+        SnapNode? btn;
+        for (final n in nodes) {
+          if (n.label == 'Добавить слот' && (btn == null || n.bounds[1] > btn.bounds[1])) btn = n;
+        }
+        if (btn == null) throw CrawlStopped('На экране расписания нет «Добавить слот»');
+        await c.tapNode(btn, extraAllowed: allow);
+        continue;
+      }
+      if (s == Screen.foodHome) {
+        final t = c.find(nodes, RegExp(r'^Расписание$'));
+        if (t != null && c.visibleRow(nodes, t)) {
+          await c.tapNode(t, extraAllowed: allow);
+        } else {
+          await c.swipeUp(nodes);
+        }
+        continue;
+      }
+      if (isFoodScreen(s)) {
+        final tab = _bottomTab(nodes, 'Главная');
+        if (tab != null) { await c.tapNode(tab); } else { await c.back(); }
+        continue;
+      }
+      if (!switched) {
+        // другой сервис: переключаемся в Еду через обычный путь
+        switched = true;
+        await _toIncomeDay('food', const CollectOptions(services: {'food'}));
+        continue;
+      }
+      await c.back();
+    }
+    throw CrawlStopped('Не удалось открыть список районов');
+  }
+
   // ---- навигация ----
 
   SnapNode? _bottomTab(List<SnapNode> nodes, String name) {

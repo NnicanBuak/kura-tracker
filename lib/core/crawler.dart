@@ -46,9 +46,9 @@ class Crawler {
   }
 
   /// Единственная точка нажатия. Бросает [ClickDenied] и останавливает обход.
-  Future<void> tapNode(SnapNode n, {bool parkDialog = false, String? park, bool slow = false, bool gesture = false}) async {
+  Future<void> tapNode(SnapNode n, {bool parkDialog = false, String? park, bool slow = false, bool gesture = false, List<RegExp> extraAllowed = const []}) async {
     _check();
-    guardClick(n.label, parkDialog: parkDialog, parkName: park ?? parkFood);
+    guardClick(n.label, parkDialog: parkDialog, parkName: park ?? parkFood, extraAllowed: extraAllowed);
     final b = n.bounds;
     clicks.add(n.label);
     log('Нажатие${gesture ? ' (жест)' : ''}: ${n.label.replaceAll('\n', ' ⏎ ')}');

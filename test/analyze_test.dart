@@ -73,4 +73,12 @@ void main() {
     expect(a.missed, 0);
     expect(a.lines.first, contains('динамический'));
   });
+
+  test('расписание и список районов', () {
+    SnapNode n(String l) => SnapNode(l, bounds: const [0, 0, 10, 10]);
+    expect(classifyScreen([n('Расписание'), n('сб\n28'), n('12:00 – 20:00\nПражская - Аннино\nДоставки на районе'), n('Добавить слот')]), Screen.foodSchedule);
+    final nodes = [n('Районы'), n('Поиск...'), n('Таганская\nМного заказов'), n('Коммунарка'), n('Пражская - Аннино'), n('Много заказов'), n('Бирюлёво Западное')];
+    expect(classifyScreen(nodes), Screen.foodDistricts);
+    expect(parseDistricts(nodes), ['Таганская', 'Коммунарка', 'Пражская - Аннино', 'Бирюлёво Западное']);
+  });
 }
