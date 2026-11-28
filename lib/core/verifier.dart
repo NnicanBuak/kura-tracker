@@ -209,22 +209,6 @@ class Verifier {
   Future<void> _onButton(String b) async {
     try {
       switch (b) {
-        default:
-          if (_reasons.contains(b) && _pendingVerdict != null && _last != null) {
-            final e = _entry('ошибка', _last)..['reason'] = b;
-            report.add(e);
-            if (_pendingVerdict == 'Есть ошибка') {
-              errCount++;
-              log('Калибровка: ${calibrationSteps[step].title} — ошибка ($b), снимок в отчёте');
-              _pendingVerdict = null;
-              return await _next();
-            }
-            _pendingVerdict = null;
-            _note = '✗ Записано: «${screenTitle(_last!.screen)}» — $b (в отчёте: ${report.length})';
-            log(_note);
-            return await _refreshVerify();
-          }
-          return;
         case 'Стоп':
         case 'Закрыть':
           await stop();
@@ -254,6 +238,22 @@ class Verifier {
           _note = '${b == 'Верно' ? '✓' : '✗'} Записано: «${screenTitle(_last!.screen)}» — ${b.toLowerCase()} (в отчёте: ${report.length})';
           log(_note);
           return await _refreshVerify();
+        default:
+          if (_reasons.contains(b) && _pendingVerdict != null && _last != null) {
+            final e = _entry('ошибка', _last)..['reason'] = b;
+            report.add(e);
+            if (_pendingVerdict == 'Есть ошибка') {
+              errCount++;
+              log('Калибровка: ${calibrationSteps[step].title} — ошибка ($b), снимок в отчёте');
+              _pendingVerdict = null;
+              return await _next();
+            }
+            _pendingVerdict = null;
+            _note = '✗ Записано: «${screenTitle(_last!.screen)}» — $b (в отчёте: ${report.length})';
+            log(_note);
+            return await _refreshVerify();
+          }
+          return;
       }
     } catch (e) {
       log('Оверлей: $e');
