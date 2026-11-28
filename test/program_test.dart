@@ -52,6 +52,8 @@ void main() {
     expect(detectMode([10000, 10000, 10000], 10000), PayMode.stable);
     expect(detectMode([13790, 9850, 10000], 10000), PayMode.dynamic);
     expect(detectMode([], 10000), isNull);
+    expect(detectMode([11694], 10000, marks: ['stable', 'stable']), PayMode.stable);
+    expect(detectMode([10000], 10000, marks: ['dynamic']), PayMode.dynamic);
     final p = ProgramParams();
     final dyn = PeriodStat(1, DateTime(2026, 11, 27), DateTime(2026, 12, 10), 80, 240, 2, 0, false, true, p,
         detected: PayMode.dynamic, ordersPaidKop: 3000000);

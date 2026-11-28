@@ -47,7 +47,24 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
   final total = isDay ? dayTotal(labels) : null;
   var totalMarked = false;
 
+  final slotModes = <String>[];
   String? describe(String l) {
+    if (screen == Screen.foodSlot) {
+      final so = parseSlotOrderRow(l);
+      if (so != null && so.amount != null) {
+        if (so.mode != null) slotModes.add(so.mode!);
+        final mark = so.coef != null ? 'коэф ${so.coef} — стабильный' : so.pct != null ? 'доплата ${so.pct}% — динамический' : '';
+        return 'Заказ ${so.time} · ${formatMoney(so.amount!)}${mark.isEmpty ? '' : ' · $mark'}';
+      }
+      if (l.startsWith('Пропущено время')) {
+        final v = parseMoney(l.split('\n').last);
+        final none = l.contains('Корректировки нет');
+        return 'Пропущено время: ${v == null ? '' : formatMoney(v)}${none ? ' (не вычитается)' : ''}';
+      }
+      if (l.startsWith('Заказы\n')) return 'Сумма заказов слота: ${l.split('\n').last}';
+      final head = RegExp(r'^Слот:\s*(.+?)\n(\d+)').firstMatch(l);
+      if (head != null) return 'Слот ${head.group(2)} · ${head.group(1)}';
+    }
     final row = parseDayRow(l);
     if (row != null) {
       return '${_rowTypeRu[row.type]} ${row.time} · ${formatMoney(row.amount)}${row.category != null ? ' · ${row.category}' : ''}';
@@ -82,6 +99,14 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
       final t = parseTrip(labels);
       lines.add('Поездка ${t.time ?? '—'} · итого ${t.total == null ? '—' : formatMoney(t.total!)}');
       checks.addAll(rec.trip(t));
+      break;
+    case Screen.foodSlot:
+      if (slotModes.isNotEmpty) {
+        final st = slotModes.where((m) => m == 'stable').length;
+        lines.add('Режим слота: ${st >= slotModes.length - st ? 'стабильный (коэф у заказов)' : 'динамический (доплаты %)'}');
+      }
+      final amounts = [for (final n in nodes) parseSlotOrderRow(n.label)?.amount].whereType<int>().toList();
+      if (amounts.isNotEmpty) lines.add('Заказов на экране: ${amounts.length}, сумма ${formatMoney(amounts.fold(0, (a, b) => a + b))}');
       break;
     case Screen.foodOrder:
       final o = parseFoodOrder(labels);

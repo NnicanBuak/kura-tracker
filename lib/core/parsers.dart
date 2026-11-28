@@ -146,6 +146,42 @@ double? _num(String? s) {
   return m == null ? null : double.parse(m.group(0)!.replaceAll(',', '.'));
 }
 
+/// Строка заказа в слоте Еды: «14:17⏎Вкусно – и точка⏎100,00 ₽⏎коэф 1.0»
+/// (стабильный режим) или «21:00⏎Why Not Sushi⏎116,94 ₽⏎доплата 85%» (динамический).
+class SlotOrderRow {
+  final String time;
+  final String? place;
+  final int? amount;
+  final double? coef; // «коэф 1.0» — признак стабильного режима
+  final int? pct; // «доплата 85%» — признак динамического режима
+  SlotOrderRow(this.time, this.place, this.amount, this.coef, this.pct);
+  /// 'stable' | 'dynamic' | null
+  String? get mode => coef != null ? 'stable' : pct != null ? 'dynamic' : null;
+}
+
+SlotOrderRow? parseSlotOrderRow(String label) {
+  final parts = label.split('\n').map((e) => e.trim()).toList();
+  if (parts.length < 2 || !RegExp(r'^\d{2}:\d{2}$').hasMatch(parts[0])) return null;
+  String? place;
+  int? amount;
+  double? coef;
+  int? pct;
+  for (final x in parts.skip(1)) {
+    final c = RegExp(r'^коэф\.?\s*([\d.,]+)', caseSensitive: false).firstMatch(x);
+    final d = RegExp(r'^доплата\s*(\d+)\s*%', caseSensitive: false).firstMatch(x);
+    if (c != null) {
+      coef = double.tryParse(c.group(1)!.replaceAll(',', '.'));
+    } else if (d != null) {
+      pct = int.parse(d.group(1)!);
+    } else if (amount == null && isPureMoney(x)) {
+      amount = parseMoney(x);
+    } else {
+      place ??= x;
+    }
+  }
+  return SlotOrderRow(parts[0], place, amount, coef, pct);
+}
+
 class FoodOrder {
   final String? number, from, to, status, start, end;
   final int? payment, cost, waiting, surcharge;

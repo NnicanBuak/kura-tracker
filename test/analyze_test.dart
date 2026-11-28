@@ -53,4 +53,24 @@ void main() {
     expect(a.boxes, isEmpty);
     expect(a.missed, 0);
   });
+
+  test('слот: стабильный (коэф 1.0) и динамический (доплата %)', () {
+    final st = parseSlotOrderRow('14:17\nВкусно – и точка\n100,00 ₽\nкоэф 1.0')!;
+    expect(st.amount, 10000);
+    expect(st.place, 'Вкусно – и точка');
+    expect(st.mode, 'stable');
+    final dy = parseSlotOrderRow('21:00\nWhy Not Sushi\n116,94 ₽\nдоплата 85%')!;
+    expect(dy.amount, 11694);
+    expect(dy.pct, 85);
+    expect(dy.mode, 'dynamic');
+    final a = analyzeScreen([
+      'Слот: 1096,67₽\n359682321',
+      'Пропущено время 41,00 мин.\nКорректировки нет, пока вы новичок в «Прогрессе»\n-102,50 ₽',
+      'Заказы\n1096,67 ₽',
+      '21:00\nWhy Not Sushi\n116,94 ₽\nдоплата 85%', '21:29\nПятёрочка\n267,16 ₽\nдоплата 90%',
+    ].map((l) => SnapNode(l, bounds: const [0, 0, 10, 10])).toList());
+    expect(a.screen, Screen.foodSlot);
+    expect(a.missed, 0);
+    expect(a.lines.first, contains('динамический'));
+  });
 }

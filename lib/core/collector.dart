@@ -413,7 +413,9 @@ class Collector {
       final labels = await c.readTwoScreens();
       final fo = parseFoodOrder(labels);
       final okey = '$key|$hhmm';
+      final sr = parseSlotOrderRow(label);
       await store.upsert('order', okey, 'food', iso(d), {
+        'place': sr?.place, 'rowAmount': sr?.amount, 'coef': sr?.coef, 'rowPct': sr?.pct, 'mode': sr?.mode,
         'time': hhmm, 'slot': key, 'number': fo.number, 'from': fo.from, 'to': fo.to, 'payment': fo.payment, 'cost': fo.cost,
         'waiting': fo.waiting, 'surcharge': fo.surcharge, 'pct': fo.surchargePct, 'km': fo.km, 'kg': fo.kg, 'start': fo.start, 'end': fo.end,
       });

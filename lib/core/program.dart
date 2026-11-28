@@ -97,8 +97,13 @@ class PeriodTerms {
   }
 }
 
-/// Режим по собранным заказам: если почти все оплаты ровно «за заказ» (100 ₽) — стабильный.
-PayMode? detectMode(List<int> payments, int perOrderKop) {
+/// Режим по собранным заказам. Главный признак — отметка в строке слота:
+/// «коэф 1.0» = стабильный, «доплата N%» = динамический. Если отметок нет —
+/// по сумме: почти все оплаты ровно «за заказ» (100 ₽) — стабильный.
+PayMode? detectMode(List<int> payments, int perOrderKop, {List<String> marks = const []}) {
+  final st = marks.where((m) => m == 'stable').length;
+  final dy = marks.where((m) => m == 'dynamic').length;
+  if (st + dy > 0) return st >= dy ? PayMode.stable : PayMode.dynamic;
   if (payments.isEmpty) return null;
   final fixed = payments.where((x) => x == perOrderKop).length;
   return fixed >= payments.length * 0.8 ? PayMode.stable : PayMode.dynamic;
@@ -204,12 +209,15 @@ Future<ProgramReport> buildProgram(Store st, {DateTime? now}) async {
     final left = cur ? to.difference(today).inDays : (fin ? 0 : p.periodDays);
     final terms = await PeriodTerms.load(st, p, i);
     final pays = <int>[];
+    final marks = <String>[];
     for (final r in await st.list('order', service: 'food', from: iso(from), to: iso(to))) {
-      final v = r.data['payment'];
+      final v = r.data['payment'] ?? r.data['rowAmount'];
       if (v is int) pays.add(v);
+      final m = r.data['mode'];
+      if (m is String) marks.add(m);
     }
     out.add(PeriodStat(i + 1, from, to, h, o, int.tryParse(pros['pro|$i'] ?? '') ?? 0, left, cur, fin, p,
-        terms: terms, detected: detectMode(pays, terms.perOrderKop), ordersPaidKop: pays.fold(0, (a, b) => a + b)));
+        terms: terms, detected: detectMode(pays, terms.perOrderKop, marks: marks), ordersPaidKop: pays.fold(0, (a, b) => a + b)));
   }
   return ProgramReport(out, earned, p);
 }

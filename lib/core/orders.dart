@@ -44,7 +44,7 @@ OrderItem? itemFrom(Rec r) {
   if (r.kind == 'order') {
     final end = _hm(d['end'] as String?) ?? (d['time'] as String? ?? '');
     return OrderItem('order', r.key, 'food', r.date, end, _hm(d['start'] as String?), (d['payment'] as int?) ?? 0, _km(d['km']),
-        (d['from'] as String?) ?? '', d['number'] as String?, (d['surcharge'] as int?) ?? 0);
+        (d['place'] as String?) ?? (d['from'] as String?) ?? '', d['number'] as String?, (d['surcharge'] as int?) ?? 0);
   }
   if (r.kind == 'trip') {
     final end = (d['time'] as String?) ?? '';
