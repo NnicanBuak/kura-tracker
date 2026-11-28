@@ -10,7 +10,10 @@ class DayShift {
   final double hours;
   final int orders;
   final Map<String, dynamic> day;
-  DayShift(this.service, this.date, this.status, this.onHand, this.hours, this.orders, this.day);
+  final double spanHours; // от начала до конца, с перерывами
+  final double pauseHours;
+  final int fixedKop; // сумма слотов (фиксированная оплата)
+  DayShift(this.service, this.date, this.status, this.onHand, this.hours, this.orders, this.day, {this.spanHours = 0, this.pauseHours = 0, this.fixedKop = 0});
   Shift get shift => Shift(onHand: onHand, hours: hours, orders: orders);
 }
 
@@ -39,9 +42,23 @@ Future<List<DayShift>> buildShifts(Store st, DateTime from, DateTime to) async {
     final pause = pauseOf(pauses, svc, r.date);
     double hours;
     int orders;
+    double span = 0;
+    var fixed = 0;
     if (svc == 'food') {
       final durs = base.where((x) => x['type'] == 'slot').map((x) => slotDuration(x['time'] as String)).whereType<Duration>();
       hours = foodHours(durs, pauseH: pause);
+      int? mn, mx;
+      for (final x in base.where((x) => x['type'] == 'slot')) {
+        final m = RegExp(r'^(\d\d):(\d\d)–(\d\d):(\d\d)$').firstMatch(x['time'] as String);
+        if (m == null) continue;
+        final a = int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
+        var b = int.parse(m.group(3)!) * 60 + int.parse(m.group(4)!);
+        if (b <= a) b += 1440;
+        if (mn == null || a < mn) mn = a;
+        if (mx == null || b > mx) mx = b;
+        fixed += x['amount'] as int;
+      }
+      if (mn != null && mx != null) span = (mx - mn) / 60;
       final os = await st.list('order', service: 'food', from: r.date, to: r.date);
       orders = os.length;
     } else {
@@ -58,8 +75,10 @@ Future<List<DayShift>> buildShifts(Store st, DateTime from, DateTime to) async {
         if (last == null || end.isAfter(last)) last = end;
       }
       hours = first == null || last == null ? 0 : deliveryHours(first, last, pauseH: pause);
+      span = first == null || last == null ? 0 : last.difference(first).inSeconds / 3600;
     }
-    out.add(DayShift(svc, parseIso(r.date), (r.data['status'] as String?) ?? 'ok', onHand, hours < 0 ? 0 : hours, orders, r.data));
+    out.add(DayShift(svc, parseIso(r.date), (r.data['status'] as String?) ?? 'ok', onHand, hours < 0 ? 0 : hours, orders, r.data,
+        spanHours: span, pauseHours: pause, fixedKop: fixed));
   }
   out.sort((a, b) => b.date.compareTo(a.date));
   return out;

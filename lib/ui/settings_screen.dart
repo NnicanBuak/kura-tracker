@@ -7,6 +7,8 @@ import '../app_state.dart';
 import '../core/device.dart';
 import '../core/export.dart';
 import '../core/orders.dart';
+import '../core/report.dart';
+import '../core/summary.dart';
 import '../core/screens.dart';
 import '../data/sheets_client.dart';
 
@@ -88,7 +90,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             await f.writeAsString('﻿${ordersCsv(items)}');
             await Share.shareXFiles([XFile(f.path)]);
           },
-          child: const Text('Экспорт CSV'),
+          child: const Text('Экспорт заказов (CSV)'),
+        ),
+        OutlinedButton(
+          onPressed: () async {
+            final now = DateTime.now();
+            final shifts = await buildShifts(s.store, DateTime(2020), DateTime(now.year, now.month, now.day));
+            if (shifts.isEmpty) { _msg('Данных нет'); return; }
+            final dir = Directory.systemTemp.path;
+            final fd = File('$dir/kura_po_dnyam.csv')..writeAsStringSync('\uFEFF${dailyCsv(shifts)}');
+            final fw = File('$dir/kura_po_nedelyam.csv')..writeAsStringSync('\uFEFF${weeklyCsv(shifts)}');
+            await Share.shareXFiles([XFile(fd.path), XFile(fw.path)]);
+          },
+          child: const Text('Экспорт итогов: по дням и неделям (CSV)'),
         ),
         const Divider(height: 32),
         OutlinedButton(
