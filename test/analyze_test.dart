@@ -43,4 +43,14 @@ void main() {
     expect(a.boxes.first.label, contains('Итог дня'));
     expect(a.boxes.any((b) => b.label.startsWith('Слот 18:57–20:57')), isTrue);
   });
+
+  test('главная Еды: задания и акции не выделяются', () {
+    final a = analyzeScreen([
+      'Расписание', 'Задания для вас', 'Выполните задание\nдо 03.12.2026\n1199 ₽\n9/70 заказов',
+      'До 80 000 ₽ за приглашение новичка', 'Сегодня\n0 ₽',
+    ].map((l) => SnapNode(l, bounds: const [0, 0, 10, 10])).toList());
+    expect(a.screen, Screen.foodHome);
+    expect(a.boxes, isEmpty);
+    expect(a.missed, 0);
+  });
 }

@@ -31,6 +31,10 @@ class ScreenAnalysis {
       };
 }
 
+/// Экраны, с которых берутся деньги. На остальных (главная, профиль, «Деньги»…)
+/// суммы — это задания, акции, баланс: их не выделяем и не считаем.
+const dataScreens = {Screen.foodIncomeDay, Screen.deliveryIncomeDay, Screen.foodSlot, Screen.foodOrder, Screen.deliveryTrip};
+
 const _rowTypeRu = {'order': 'Заказ', 'slot': 'Слот', 'other': 'Прочее'};
 
 ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
@@ -49,7 +53,7 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
       return '${_rowTypeRu[row.type]} ${row.time} · ${formatMoney(row.amount)}${row.category != null ? ' · ${row.category}' : ''}';
     }
     final plate = parsePlate(l);
-    if (plate != null) return 'Плашка «${plate.key}» = ${formatMoney(plate.value)}';
+    if (plate != null) return 'Фильтр «${plate.key}»: итог категории ${formatMoney(plate.value)}';
     if (isDay && !totalMarked && isPureMoney(l)) {
       totalMarked = true;
       return 'Итог дня = ${formatMoney(parseMoney(l)!)}';
@@ -61,6 +65,7 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
   }
 
   for (final n in nodes) {
+    if (!dataScreens.contains(screen)) break;
     if (!n.label.contains('₽')) continue;
     final d = describe(n.label);
     if (d == null) {
@@ -89,8 +94,8 @@ ScreenAnalysis analyzeScreen(List<SnapNode> nodes) {
       final d = parseDay([labels], food: food);
       lines.add('Итог дня: ${total == null ? 'не найден' : formatMoney(total)}');
       lines.add(d.plates.isEmpty
-          ? 'Плашки: не найдены'
-          : 'Плашки: ${d.plates.entries.map((e) => '${e.key} ${formatMoney(e.value)}').join(', ')}');
+          ? 'Фильтры по категориям: не найдены'
+          : 'Фильтры: ${d.plates.entries.map((e) => '${e.key} ${formatMoney(e.value)}').join(', ')}');
       lines.add('Строк на экране: ${d.rows.length}${d.filtered ? ' (включён фильтр)' : ''}');
       if (total != null && d.plates.isNotEmpty) checks.add(food ? rec.dayFood(total, d.plates) : rec.dayDelivery(total, d.plates));
       break;

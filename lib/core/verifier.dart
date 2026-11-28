@@ -88,6 +88,9 @@ class Verifier {
 
   String _details(ScreenAnalysis a) {
     final buf = StringBuffer();
+    if (!dataScreens.contains(a.screen) && a.screen != Screen.unknown) {
+      buf.writeln('С этого экрана деньги не собираются — задания, акции и баланс не учитываются.');
+    }
     for (final l in a.lines) {
       buf.writeln(l);
     }
