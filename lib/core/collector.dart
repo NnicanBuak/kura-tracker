@@ -134,12 +134,17 @@ class Collector {
         return;
       }
       if (s == Screen.dialogPartnership || s == Screen.dialogCooperation) {
-        final park = c.find(nodes, parkRegex(c.parkName));
+        // диалог выбора партнёрства = Еда, диалог выбора сотрудничества = Доставка
+        final name = s == Screen.dialogPartnership ? c.parkFood : c.parkDelivery;
+        SnapNode? park;
+        for (final n in nodes) {
+          if (isPark(n.label, name)) { park = n; break; }
+        }
         if (park == null) {
           if (stuck < 3) { await Future<void>.delayed(const Duration(seconds: 2)); continue; }
-          throw CrawlStopped('В диалоге парка нет «${c.parkName}» / «DARK PARK»');
+          throw CrawlStopped('В диалоге парка нет «$name»');
         }
-        await c.tapNode(park, parkDialog: true, slow: true, gesture: gesture);
+        await c.tapNode(park, parkDialog: true, park: name, slow: true, gesture: gesture);
         await c.waitKnown();
         continue;
       }

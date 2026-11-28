@@ -20,7 +20,8 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final park = TextEditingController(text: widget.s.parkName);
+  late final parkFood = TextEditingController(text: widget.s.parkFood);
+  late final parkDelivery = TextEditingController(text: widget.s.parkDelivery);
   late final threshold = TextEditingController(text: (widget.s.thresholdKop / 100).toStringAsFixed(0));
   final url = TextEditingController();
   final districts = TextEditingController();
@@ -43,7 +44,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Настройки')),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        TextField(controller: park, decoration: const InputDecoration(labelText: 'Название своего парка'), onChanged: (v) { s.parkName = v.trim().toLowerCase(); s.save('parkName', s.parkName); }),
+        TextField(controller: parkFood, decoration: const InputDecoration(labelText: 'Название парка в Яндекс Еде'), onChanged: (v) { s.parkFood = v.trim(); s.save('parkFood', s.parkFood); }),
+        TextField(controller: parkDelivery, decoration: const InputDecoration(labelText: 'Название парка в Яндекс Доставке'), onChanged: (v) { s.parkDelivery = v.trim(); s.save('parkDelivery', s.parkDelivery); }),
         SwitchListTile(title: const Text('Переключать сервис самому'), value: s.switchService, onChanged: (v) { setState(() => s.switchService = v); s.save('switchService', v ? '1' : '0'); }),
         TextField(
           controller: threshold,

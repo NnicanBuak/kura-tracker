@@ -14,7 +14,9 @@ class CrawlStopped implements Exception {
 class Crawler {
   final Device device;
   final void Function(String) log;
-  final String parkName;
+  /// Названия парка: в диалоге Еды и в диалоге Доставки они разные.
+  final String parkFood;
+  final String parkDelivery;
   bool stopRequested = false;
   /// Пауза после нажатия (анимации в приложении долгие).
   int settleMs = 1200;
@@ -25,7 +27,7 @@ class Crawler {
   /// Журнал фактических нажатий (для приёмки раздела 10.2).
   final List<String> clicks = [];
 
-  Crawler(this.device, this.log, {this.parkName = 'дарк парк'});
+  Crawler(this.device, this.log, {this.parkFood = 'Дарк Парк', this.parkDelivery = 'DARK PARK 🔥'});
 
   void _check() {
     if (stopRequested) throw CrawlStopped('Остановлено пользователем');
@@ -44,9 +46,9 @@ class Crawler {
   }
 
   /// Единственная точка нажатия. Бросает [ClickDenied] и останавливает обход.
-  Future<void> tapNode(SnapNode n, {bool parkDialog = false, bool slow = false, bool gesture = false}) async {
+  Future<void> tapNode(SnapNode n, {bool parkDialog = false, String? park, bool slow = false, bool gesture = false}) async {
     _check();
-    guardClick(n.label, parkDialog: parkDialog, parkName: parkName);
+    guardClick(n.label, parkDialog: parkDialog, parkName: park ?? parkFood);
     final b = n.bounds;
     clicks.add(n.label);
     log('Нажатие${gesture ? ' (жест)' : ''}: ${n.label.replaceAll('\n', ' ⏎ ')}');

@@ -27,16 +27,19 @@ class ClickDenied implements Exception {
 }
 
 /// Диалоги парка: можно нажать только свой парк.
-const parkAliases = ['дарк парк', 'dark park'];
+/// Для сравнения названий: нижний регистр, без эмодзи и знаков препинания.
+String normPark(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-zа-яё0-9 ]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
 
-/// Название парка из настроек + «Дарк Парк» / «DARK PARK».
-RegExp parkRegex(String parkName) =>
-    RegExp('^(${[parkName, ...parkAliases].where((e) => e.trim().isNotEmpty).map(RegExp.escape).join('|')})', caseSensitive: false);
+/// Название на кнопке диалога начинается с названия парка (эмодзи не важны).
+bool isPark(String label, String parkName) {
+  final n = normPark(parkName);
+  return n.isNotEmpty && normPark(label).startsWith(n);
+}
 
-bool allowedParkTarget(String label, String parkName) => parkRegex(parkName).hasMatch(label.trim());
+bool allowedParkTarget(String label, String parkName) => isPark(label, parkName);
 
 /// Бросает [ClickDenied], если нажимать нельзя.
-void guardClick(String label, {bool parkDialog = false, String parkName = 'дарк парк', List<RegExp> extraAllowed = const []}) {
+void guardClick(String label, {bool parkDialog = false, String parkName = 'Дарк Парк', List<RegExp> extraAllowed = const []}) {
   final low = label.toLowerCase();
   if (parkDialog) {
     if (!allowedParkTarget(label, parkName)) throw ClickDenied(label, 'чужой парк');

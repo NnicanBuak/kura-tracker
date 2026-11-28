@@ -24,13 +24,15 @@ class AppState extends ChangeNotifier {
   String serviceChoice = 'both'; // food | delivery | both
   int daysBack = 7;
   bool force = false;
-  String parkName = 'дарк парк';
+  String parkFood = 'Дарк Парк';
+  String parkDelivery = 'DARK PARK 🔥';
   bool switchService = true;
   int thresholdKop = 50000; // порог ₽/час
 
   Future<void> load() async {
     daysBack = int.tryParse(await store.getKv('daysBack') ?? '') ?? 7;
-    parkName = await store.getKv('parkName') ?? 'дарк парк';
+    parkFood = await store.getKv('parkFood') ?? 'Дарк Парк';
+    parkDelivery = await store.getKv('parkDelivery') ?? 'DARK PARK 🔥';
     serviceChoice = await store.getKv('service') ?? 'both';
     switchService = (await store.getKv('switchService') ?? '1') == '1';
     thresholdKop = int.tryParse(await store.getKv('threshold') ?? '') ?? 50000;
@@ -65,7 +67,7 @@ class AppState extends ChangeNotifier {
     summary = '';
     logLines.clear();
     notifyListeners();
-    final crawler = Crawler(ChannelDevice(), _log, parkName: parkName)..stopProbe = ChannelDevice.isStopRequested;
+    final crawler = Crawler(ChannelDevice(), _log, parkFood: parkFood, parkDelivery: parkDelivery)..stopProbe = ChannelDevice.isStopRequested;
     try {
       await ChannelDevice.requestNotifications();
       await ChannelDevice.resetStop();

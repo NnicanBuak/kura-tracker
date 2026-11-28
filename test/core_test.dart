@@ -55,9 +55,12 @@ void main() {
     expect(() => guardClick('Включить поиск заказов'), throwsA(isA<ClickDenied>()));
     expect(() => guardClick('Баланс'), throwsA(isA<ClickDenied>()));
     expect(() => guardClick('Что-то ещё'), throwsA(isA<ClickDenied>()));
-    expect(() => guardClick('Дарк Парк', parkDialog: true), returnsNormally);
-    expect(() => guardClick('DARK PARK 🔥', parkDialog: true), returnsNormally);
-    expect(() => guardClick('Чужой парк', parkDialog: true), throwsA(isA<ClickDenied>()));
-    expect(() => guardClick('Зарегистрироваться в другой парк', parkDialog: true), throwsA(isA<ClickDenied>()));
+    expect(() => guardClick('Дарк Парк', parkDialog: true, parkName: 'Дарк Парк'), returnsNormally);
+    expect(() => guardClick('DARK PARK 🔥', parkDialog: true, parkName: 'DARK PARK 🔥'), returnsNormally);
+    expect(() => guardClick('Dark Park', parkDialog: true, parkName: 'DARK PARK 🔥'), returnsNormally);
+    // в диалоге Доставки «Дарк Парк» (Еды) не подходит и наоборот
+    expect(() => guardClick('Дарк Парк', parkDialog: true, parkName: 'DARK PARK 🔥'), throwsA(isA<ClickDenied>()));
+    expect(() => guardClick('Чужой парк', parkDialog: true, parkName: 'Дарк Парк'), throwsA(isA<ClickDenied>()));
+    expect(() => guardClick('Зарегистрироваться в другой парк', parkDialog: true, parkName: 'Дарк Парк'), throwsA(isA<ClickDenied>()));
   });
 }
