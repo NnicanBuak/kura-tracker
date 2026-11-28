@@ -36,6 +36,8 @@ jobs:
           python3 native/patch_manifest.py android/app/src/main/AndroidManifest.xml
           sed -i 's/minSdk = .*/minSdk = 26/;s/minSdkVersion .*/minSdkVersion 26/' android/app/build.gradle* || true
       - run: flutter pub get
+      - name: Иконка приложения
+        run: dart run flutter_launcher_icons
       - run: flutter test
       - name: Сборка APK (повтор при сетевых сбоях Gradle)
         run: |
