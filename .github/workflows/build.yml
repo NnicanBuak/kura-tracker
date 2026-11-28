@@ -1,4 +1,5 @@
 name: build
+# v5 rebuild: force a fresh APK release after signing fix
 on:
   push:
     branches: [main, 'release-*']
