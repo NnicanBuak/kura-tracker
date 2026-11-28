@@ -63,4 +63,12 @@ void main() {
     expect(s.ordersPerHour, 2.0);
     expect(shiftsAbove([s], 50000), 1);
   });
+
+  test('сторож: плашки-фильтры можно, баланс нельзя', () {
+    guardClick('Картой 2 107 ₽');
+    guardClick('Вознаграждение\n2 192,54 ₽');
+    guardClick('Налог -36,64 ₽');
+    expect(() => guardClick('Баланс 1 000 ₽'), throwsA(isA<ClickDenied>()));
+    expect(() => guardClick('Выполните задание\nдо 03.12.2026\n1199 ₽'), throwsA(isA<ClickDenied>()));
+  });
 }

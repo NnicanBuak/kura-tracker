@@ -75,10 +75,29 @@ class PeriodStat {
 
   bool get conditionsMet => hours >= p.minHours && pro >= p.minPro;
 
+  // Формулы ТЗ 8.4 (как в таблице «Стабильный доход»):
+  //   гарантия = условия И заказов/ч ≥ порог1 ? часы × ставка : 0
+  //   бонус    = условия И заказов/ч ≥ порог2 ? гарантия × бонус% : 0
+  //   уже получено = заказы × 100 ₽;  доплата = max(0, гарантия + бонус − уже получено)
+  int get guaranteeKop => conditionsMet && level >= 1 ? (hours * p.rateKop).round() : 0;
+  int get bonusKop => conditionsMet && level >= 2 ? (guaranteeKop * p.bonusPct / 100).round() : 0;
+  int get receivedKop => orders * 10000;
+  int get payoutKop {
+    final v = guaranteeKop + bonusKop - receivedKop;
+    return v < 0 ? 0 : v;
+  }
+
+  /// Статус по формуле таблицы.
+  String get formulaStatus {
+    if (!conditionsMet) return 'Условия не выполнены';
+    if (guaranteeKop == 0) return 'Нет гарантии';
+    if (bonusKop == 0) return 'Гарантия по ставке';
+    return 'Гарантия + бонус';
+  }
+
   String get status {
     if (!finished && !current) return 'впереди';
-    if (finished) return conditionsMet && level > 0 ? 'выполнено (уровень $level)' : 'не выполнено';
-    return conditionsMet && level > 0 ? 'в процессе, условия выполняются' : 'в процессе';
+    return current ? 'идёт: $formulaStatus' : formulaStatus;
   }
 }
 

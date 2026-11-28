@@ -14,9 +14,17 @@ final List<RegExp> _allowed = [
   RegExp(r'^Заказы\n', dotAll: true),
   // ячейки полосы дней: «[сумма\n]день\nМес»
   RegExp(r'^(?:[\d  ,.−-]+\n)?\d{1,2}\n[А-Яа-я]{3}$'),
+  // плашки-фильтры дня: «Картой 2 107 ₽» или «Картой⏎2 107 ₽» (4.4)
+  RegExp(r'^[А-ЯЁа-яё][^\n₽\d]*[\s\n][−–-]?\d[\d  ]*(?:,\d{1,2})?\s?₽$'),
   // строки заказов/слотов: «HH:MM[–HH:MM]\n…»
   RegExp(r'^\d{2}:\d{2}(–\d{2}:\d{2})?\n', dotAll: true),
 ];
+
+/// Подпись содержит запрещённое слово (для красных рамок в калибровке).
+bool isForbiddenLabel(String label) {
+  final low = label.toLowerCase();
+  return _forbidden.any(low.contains);
+}
 
 class ClickDenied implements Exception {
   final String label;

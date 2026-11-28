@@ -42,11 +42,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.s.addListener(_onState);
+  }
+
+  /// После синхронизации приложение просит открыть «Сводку» (ТЗ 9).
+  void _onState() {
+    final t = widget.s.tabRequest;
+    if (t != null && mounted) {
+      widget.s.tabRequest = null;
+      setState(() => _i = t);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.s.removeListener(_onState);
     super.dispose();
   }
 

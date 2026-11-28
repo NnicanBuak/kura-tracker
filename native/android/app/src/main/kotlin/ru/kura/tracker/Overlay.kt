@@ -134,7 +134,7 @@ class Overlay(private val svc: YaProAccessibilityService) {
             setTextColor(Color.rgb(220, 220, 220)); textSize = 12.5f; maxWidth = maxW; maxLines = 14
             setPadding(0, dpi(4f), 0, dpi(8f))
         }
-        val row = LinearLayout(svc).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL }
         p.addView(t); p.addView(body); p.addView(row)
 
         val params = WindowManager.LayoutParams(
@@ -176,7 +176,18 @@ class Overlay(private val svc: YaProAccessibilityService) {
             curTitle = title; curText = text.trimEnd()
             bodyView?.text = curText
             buttonsRow?.removeAllViews()
-            for (b in buttons) buttonsRow?.addView(chip(b))
+            // кнопки по 3 в ряд
+            var line: LinearLayout? = null
+            buttons.forEachIndexed { i, b ->
+                if (i % 3 == 0) {
+                    line = LinearLayout(svc).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        setPadding(0, if (i == 0) 0 else dpi(6f), 0, 0)
+                    }
+                    buttonsRow?.addView(line)
+                }
+                line?.addView(chip(b))
+            }
             applyCollapsed()
         }
     }

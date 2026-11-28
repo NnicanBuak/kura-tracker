@@ -117,13 +117,18 @@ class AppState extends ChangeNotifier {
       await ChannelDevice.hideProgress();
       await ChannelDevice.setCollecting(false);
       await ChannelDevice.overlay.invokeMethod('clear');
+      await ChannelDevice.bringToFront();
     } catch (_) {}
+    tabRequest = 1;
     running = false;
     _crawler = null;
     notifyListeners();
   }
 
   Verifier? verifier;
+
+  /// Вкладка, которую нужно открыть (1 = «Сводка» после синхронизации).
+  int? tabRequest;
 
   Future<void> startVerifier({required bool calibration}) async {
     await verifier?.stop();

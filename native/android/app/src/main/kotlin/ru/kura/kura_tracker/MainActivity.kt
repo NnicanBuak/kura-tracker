@@ -36,6 +36,13 @@ class MainActivity : FlutterActivity() {
                 }
                 "setCollecting" -> { YaProAccessibilityService.collecting = call.argument<Boolean>("v") == true; result.success(true) }
                 "isStopRequested" -> result.success(YaProAccessibilityService.stopRequested)
+                "bringToFront" -> {
+                    // из службы спецвозможностей запуск окна из фона разрешён
+                    val i = Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    try { (YaProAccessibilityService.instance ?: this).startActivity(i) } catch (_: Exception) {}
+                    result.success(true)
+                }
                 "resetStop" -> { YaProAccessibilityService.stopRequested = false; result.success(true) }
                 "showProgress" -> { showProgress(call.argument<String>("text") ?: ""); result.success(true) }
                 "hideProgress" -> { (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(1); result.success(true) }

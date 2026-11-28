@@ -3,31 +3,34 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'analyze.dart';
 import 'device.dart';
+import 'guard.dart';
 import 'screens.dart';
 
 /// Шаг калибровки: какой экран открыть и как туда попасть.
 class CalStep {
   final Set<Screen> accept;
   final String hint;
-  const CalStep(this.accept, this.hint);
+  /// Что нажать, чтобы попасть на экран (подсвечивается зелёным).
+  final List<String> tap;
+  const CalStep(this.accept, this.hint, [this.tap = const []]);
   String get title => screenTitle(accept.first);
 }
 
 const calibrationSteps = [
-  CalStep({Screen.foodHome}, 'Откройте главный экран Еды — где «Расписание» и «Часы».'),
-  CalStep({Screen.foodProfile}, 'Откройте профиль в Еде — экран, где есть «Мои сервисы».'),
-  CalStep({Screen.foodMoney}, 'Откройте раздел «Деньги» в Еде (там баланс).'),
-  CalStep({Screen.foodIncomeDay}, 'Откройте доход Еды и выберите в полосе дней день с заказами.'),
-  CalStep({Screen.foodSlot}, 'В списке дня нажмите на строку «Плановый слот».'),
-  CalStep({Screen.foodOrder}, 'Откройте карточку любого заказа Еды (из слота).'),
-  CalStep({Screen.services}, 'Откройте «Мои сервисы» из профиля.'),
-  CalStep({Screen.dialogCooperation}, 'В «Моих сервисах» нажмите Доставку — откроется выбор парка. Пока ничего не выбирайте.'),
-  CalStep({Screen.deliveryOrders}, 'Выберите свой парк и дождитесь экрана заказов Доставки («Не на линии»).'),
-  CalStep({Screen.deliveryProfile}, 'Откройте профиль в Доставке (где «Мои сервисы» и «Слоты»).'),
-  CalStep({Screen.deliveryMoney}, 'Откройте раздел «Деньги» в Доставке.'),
-  CalStep({Screen.deliveryIncomeDay}, 'Откройте доход Доставки, вкладка «День», день с поездками.'),
-  CalStep({Screen.deliveryTrip}, 'Нажмите на любую поездку в списке дня.'),
-  CalStep({Screen.dialogPartnership}, 'Вернитесь в Еду: «Мои сервисы» → Еда — откроется выбор парка. Затем выберите свой парк.'),
+  CalStep({Screen.foodHome}, 'Откройте главный экран Еды — где «Расписание» и «Часы».', [r'^Главная$']),
+  CalStep({Screen.foodProfile}, 'Откройте профиль в Еде — экран, где есть «Мои сервисы».', [r'^Профиль$']),
+  CalStep({Screen.foodMoney}, 'Откройте раздел «Деньги» в Еде (там баланс).', [r'^Часы\n', r'^Деньги$']),
+  CalStep({Screen.foodIncomeDay}, 'Откройте доход Еды и выберите в полосе дней день с заказами.', [r'^Сегодня']),
+  CalStep({Screen.foodSlot}, 'В списке дня нажмите на строку «Плановый слот».', [r'^\d{2}:\d{2}–\d{2}:\d{2}\n']),
+  CalStep({Screen.foodOrder}, 'Откройте карточку любого заказа Еды (из слота).', [r'^Заказы\n', r'^\d{2}:\d{2}\nЗаказ']),
+  CalStep({Screen.services}, 'Откройте «Мои сервисы» из профиля.', [r'^Мои сервисы$', r'^Профиль$']),
+  CalStep({Screen.dialogCooperation}, 'В «Моих сервисах» нажмите Доставку — откроется выбор парка. Пока ничего не выбирайте.', [r'^Доставка(\n|$)']),
+  CalStep({Screen.deliveryOrders}, 'Выберите свой парк и дождитесь экрана заказов Доставки («Не на линии»).', [r'(?i)^dark park']),
+  CalStep({Screen.deliveryProfile}, 'Откройте профиль в Доставке (где «Мои сервисы» и «Слоты»).', [r'^Профиль$']),
+  CalStep({Screen.deliveryMoney}, 'Откройте раздел «Деньги» в Доставке.', [r'^Деньги$']),
+  CalStep({Screen.deliveryIncomeDay}, 'Откройте доход Доставки, вкладка «День», день с поездками.', [r'^Сегодня', r'^День$']),
+  CalStep({Screen.deliveryTrip}, 'Нажмите на любую поездку в списке дня.', [r'^\d{2}:\d{2}\nЗаказ']),
+  CalStep({Screen.dialogPartnership}, 'Вернитесь в Еду: «Мои сервисы» → Еда — откроется выбор парка. Затем выберите свой парк.', [r'^Мои сервисы$', r'^Еда(\n|$)', r'^Профиль$', r'(?i)^дарк парк']),
 ];
 
 enum _Phase { open, review, done }
@@ -56,6 +59,8 @@ class Verifier {
   _Phase _phase = _Phase.open;
   String _note = '';
   int okCount = 0, errCount = 0, skipCount = 0;
+  String? _pendingVerdict;
+  static const _reasons = ['Не тот экран', 'Неверная сумма', 'Пропущены данные', 'Лишняя рамка', 'Другое'];
 
   Future<void> start() async {
     active = true;
@@ -104,13 +109,14 @@ class Verifier {
   Future<void> _onScreenChanged() async {
     if (!active) return;
     try {
+      if (_pendingVerdict != null) return; // ждём выбор причины
       if (!calibration) return await _refreshVerify();
       if (_phase == _Phase.review) {
         // пользователь листает проверяемый экран — перерисовываем рамки, шаг не меняем
         final a = await _analyze();
         await _frames(calibrationSteps[step].accept.contains(a.screen) ? a : null);
       } else if (_phase == _Phase.open) {
-        await _frames(null);
+        await _hintFrames();
       }
     } catch (e) {
       log('Калибровка: $e');
@@ -134,9 +140,25 @@ class Verifier {
 
   // ---------- калибровка ----------
 
+  /// Подсветка на текущем экране: зелёным — куда нажать, красным — что нажимать нельзя.
+  Future<void> _hintFrames() async {
+    final nodes = await _dev.snapshot();
+    if (nodes.isEmpty || nodes.first.package != yaProPackage) return _frames(null);
+    final tap = [for (final t in calibrationSteps[step].tap) RegExp(t.replaceFirst('(?i)', ''), caseSensitive: !t.startsWith('(?i)'))];
+    final boxes = <Box>[];
+    for (final n in nodes) {
+      if (isForbiddenLabel(n.label)) {
+        boxes.add(Box(n.bounds, false, 'не нажимать'));
+      } else if (tap.any((re) => re.hasMatch(n.label))) {
+        boxes.add(Box(n.bounds, true, 'нажмите сюда'));
+      }
+    }
+    await _ov.invokeMethod('highlight', {'boxes': jsonEncode([for (final b in boxes) b.toOverlay()])});
+  }
+
   Future<void> _showStep() async {
     _phase = _Phase.open;
-    await _frames(null);
+    await _hintFrames();
     final s = calibrationSteps[step];
     final buf = StringBuffer(s.hint)..writeln()..writeln()..write('Когда экран откроется — нажмите «Открыл».');
     if (_note.isNotEmpty) buf..writeln()..writeln()..write(_note);
@@ -187,6 +209,22 @@ class Verifier {
   Future<void> _onButton(String b) async {
     try {
       switch (b) {
+        default:
+          if (_reasons.contains(b) && _pendingVerdict != null && _last != null) {
+            final e = _entry('ошибка', _last)..['reason'] = b;
+            report.add(e);
+            if (_pendingVerdict == 'Есть ошибка') {
+              errCount++;
+              log('Калибровка: ${calibrationSteps[step].title} — ошибка ($b), снимок в отчёте');
+              _pendingVerdict = null;
+              return await _next();
+            }
+            _pendingVerdict = null;
+            _note = '✗ Записано: «${screenTitle(_last!.screen)}» — $b (в отчёте: ${report.length})';
+            log(_note);
+            return await _refreshVerify();
+          }
+          return;
         case 'Стоп':
         case 'Закрыть':
           await stop();
@@ -204,15 +242,15 @@ class Verifier {
           report.add(_entry('верно', _last));
           log('Калибровка: ${calibrationSteps[step].title} — верно');
           return await _next();
-        case 'Есть ошибка':
-          errCount++;
-          report.add(_entry('ошибка', _last));
-          log('Калибровка: ${calibrationSteps[step].title} — ошибка, снимок в отчёте');
-          return await _next();
-        case 'Верно':
         case 'Ошибка':
+        case 'Есть ошибка':
+          // ТЗ 9.3: «Ошибка» просит короткий комментарий — выбор причины
+          _pendingVerdict = b;
+          await _panel('Что не так?', 'Выберите причину — снимок экрана и разбор сохранятся в отчёт.', _reasons);
+          return;
+        case 'Верно':
           if (_last == null) return;
-          report.add(_entry(b == 'Верно' ? 'верно' : 'ошибка', _last));
+          report.add(_entry('верно', _last));
           _note = '${b == 'Верно' ? '✓' : '✗'} Записано: «${screenTitle(_last!.screen)}» — ${b.toLowerCase()} (в отчёте: ${report.length})';
           log(_note);
           return await _refreshVerify();

@@ -106,7 +106,8 @@ class Crawler {
   }
 
   /// Чтение дня (4.3): наверх, затем «снимок → свайп вверх» до стабилизации (макс. 16).
-  Future<DayData> readDay({required bool food}) async {
+  /// Прокрутка к началу экрана (до появления полосы дней).
+  Future<List<SnapNode>> scrollTop() async {
     var nodes = await observe();
     for (var i = 0; i < 6; i++) {
       final sig = nodes.map((n) => n.label).join('|');
@@ -115,6 +116,11 @@ class Crawler {
       if (next.map((n) => n.label).join('|') == sig) break;
       nodes = next;
     }
+    return nodes;
+  }
+
+  Future<DayData> readDay({required bool food}) async {
+    var nodes = await scrollTop();
     final snaps = <List<String>>[];
     var prev = '';
     for (var i = 0; i < 16; i++) {

@@ -28,4 +28,23 @@ void main() {
     expect(r.earnedKop, 100000);
     expect(r.periods.length, 6);
   });
+
+  test('формулы доплаты 8.4', () {
+    final p = ProgramParams();
+    PeriodStat st(double h, int o, int pro) => PeriodStat(1, DateTime(2026, 11, 27), DateTime(2026, 12, 10), h, o, pro, 0, false, true, p);
+    // 80 ч, 200 заказов (2,5/ч), 2 прошки: гарантия 40 000, бонуса нет, получено 20 000 → доплата 20 000
+    final a = st(80, 200, 2);
+    expect(a.guaranteeKop, 4000000);
+    expect(a.bonusKop, 0);
+    expect(a.payoutKop, 2000000);
+    expect(a.formulaStatus, 'Гарантия по ставке');
+    // 80 ч, 240 заказов (3/ч): бонус 15% = 6 000, получено 24 000 → 22 000
+    final b = st(80, 240, 2);
+    expect(b.bonusKop, 600000);
+    expect(b.payoutKop, 2200000);
+    expect(b.formulaStatus, 'Гарантия + бонус');
+    expect(st(79, 240, 2).formulaStatus, 'Условия не выполнены');
+    expect(st(80, 100, 2).formulaStatus, 'Нет гарантии');
+    expect(st(80, 100, 2).payoutKop, 0);
+  });
 }

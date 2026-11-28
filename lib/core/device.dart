@@ -25,6 +25,7 @@ class ChannelDevice implements Device {
   static Future<void> requestNotifications() => _ch.invokeMethod('requestNotifications');
   static Future<void> resetStop() => _ch.invokeMethod('resetStop');
   static Future<bool> isStopRequested() async => await _ch.invokeMethod<bool>('isStopRequested') ?? false;
+  static Future<void> bringToFront() => _ch.invokeMethod('bringToFront');
   static Future<bool> launchYaPro() async => await _ch.invokeMethod<bool>('launchYaPro') ?? false;
 
   @override

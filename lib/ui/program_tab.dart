@@ -114,6 +114,7 @@ class _ProgramTabState extends State<ProgramTab> {
               Text('До порога 1 (${_n(cur.p.thr1)}): ещё ${cur.ordersMissing(cur.p.thr1)} заказов'),
               Text('До порога 2 (${_n(cur.p.thr2)}): ещё ${cur.ordersMissing(cur.p.thr2)} заказов'),
               Text('«Прошки»: ${cur.pro} из ${cur.p.minPro}'),
+              Text('Сейчас: ${cur.formulaStatus}. Гарантия ${formatMoney(cur.guaranteeKop)} + бонус ${formatMoney(cur.bonusKop)} − уже получено ${formatMoney(cur.receivedKop)} = доплата ${formatMoney(cur.payoutKop)}'),
             ]),
           ),
         ),
@@ -126,7 +127,8 @@ class _ProgramTabState extends State<ProgramTab> {
         scrollDirection: Axis.horizontal,
         child: DataTable(columns: const [
           DataColumn(label: Text('№')), DataColumn(label: Text('Даты')), DataColumn(label: Text('Часы')), DataColumn(label: Text('Заказы')),
-          DataColumn(label: Text('Зак./ч')), DataColumn(label: Text('Прошки')), DataColumn(label: Text('Статус')),
+          DataColumn(label: Text('Зак./ч')), DataColumn(label: Text('Прошки')), DataColumn(label: Text('Гарантия')),
+          DataColumn(label: Text('Бонус')), DataColumn(label: Text('Доплата')), DataColumn(label: Text('Статус')),
         ], rows: [
           for (final x in r.periods)
             DataRow(cells: [
@@ -136,13 +138,16 @@ class _ProgramTabState extends State<ProgramTab> {
               DataCell(Text('${x.orders}')),
               DataCell(Text(_n(x.ordersPerHour))),
               DataCell(Text('${x.pro}'), onTap: () => _editPro(x)),
+              DataCell(Text(formatMoney(x.guaranteeKop))),
+              DataCell(Text(formatMoney(x.bonusKop))),
+              DataCell(Text(formatMoney(x.payoutKop))),
               DataCell(Text(x.status)),
             ])
         ]),
       ),
       const Padding(
         padding: EdgeInsets.only(top: 8),
-        child: Text('Размер доплаты не считается: формулы таблицы пока не переданы. Нажмите на «Прошки», чтобы ввести значение.', style: TextStyle(fontSize: 12)),
+        child: Text('Доплата = max(0, гарантия + бонус − заказы × 100 ₽). Нажмите на «Прошки», чтобы ввести значение.', style: TextStyle(fontSize: 12)),
       ),
     ]);
   }

@@ -61,7 +61,8 @@ class Collector {
     await _toIncomeDay(svc, o);
     final today = now();
     final dates = o.dates ?? [for (var i = 0; i < o.daysBack; i++) DateTime(today.year, today.month, today.day - i)];
-    for (final d in dates) {
+    for (var di = 0; di < dates.length; di++) {
+      final d = dates[di];
       final isTodayD = d == DateTime(today.year, today.month, today.day);
       if (!o.force && !isTodayD) {
         final ex = await store.get('day', '$svc|${iso(d)}');
@@ -70,7 +71,7 @@ class Collector {
           continue;
         }
       }
-      onProgress?.call('${svc == 'food' ? 'Еда' : 'Доставка'}: ${ruDate(d)}');
+      onProgress?.call('${svc == 'food' ? 'Еда' : 'Доставка'}: день ${di + 1} из ${dates.length} (${ruDate(d)})');
       var ok = false;
       for (var attempt = 0; attempt < 2 && !ok; attempt++) {
         try {
@@ -272,12 +273,74 @@ class Collector {
         }
       }
     }
+    // фильтры-плашки (4.4): для каждой положительной плашки — список категории и сверка
+    final filters = <String, dynamic>{};
+    for (final e in day.plates.entries.where((e) => e.value > 0)) {
+      try {
+        final f = await _readFilter(food, e.key, e.value);
+        filters[e.key] = f.$1;
+        checks.add(f.$2);
+      } on CrawlStopped {
+        rethrow;
+      } catch (err) {
+        log('Фильтр «${e.key}»: $err');
+      }
+      if (!await _filterOff(e.key)) {
+        log('Фильтр «${e.key}» не снялся — «Назад» и заново день');
+        await c.back();
+        await _toIncomeDay(svc, o);
+        await _selectDay(svc, d);
+      }
+    }
+    data['filters'] = filters;
     final bad = checks.where((x) => !x.ok).toList();
     data['status'] = !complete ? 'incomplete' : bad.isEmpty ? 'ok' : 'mismatch';
     data['checks'] = [for (final x in checks) {'name': x.name, 'ok': x.ok, 'diff': x.diff}];
     if (data['status'] == 'mismatch') sum.mismatches++;
     await store.upsert('day', '$svc|${iso(d)}', svc, iso(d), data);
     log('${ruDate(d)}: строк ${day.rows.length}, ${data['status']}');
+  }
+
+  SnapNode? _plateNode(List<SnapNode> nodes, String name) {
+    for (final n in nodes) {
+      if (parsePlate(n.label)?.key == name) return n;
+    }
+    return null;
+  }
+
+  bool _isFiltered(List<SnapNode> nodes) => nodes.any((n) => parseDayRow(n.label)?.category != null);
+
+  /// Открыть фильтр [name], прочитать список, сверить «сумма сверху = плашка = строки».
+  Future<(Map<String, dynamic>, rec.Check)> _readFilter(bool food, String name, int plate) async {
+    final nodes = await c.scrollTop();
+    final n = _plateNode(nodes, name);
+    if (n == null) throw 'плашка не найдена';
+    await c.tapNode(n);
+    final top = dayTotal((await c.observe()).map((x) => x.label).toList());
+    final fd = await c.readDay(food: food);
+    final rows = fd.rows.where((r) => r.category != null).toList();
+    if (rows.isEmpty) log('Фильтр «$name»: строк с категорией нет — возможно, фильтр не включился');
+    final check = top == null ? rec.Check('Фильтр «$name»', false, plate) : rec.filter(top, plate, rows);
+    log('Фильтр «$name»: строк ${rows.length}, ${check.ok ? 'сходится' : 'расхождение ${check.diff} коп.'}');
+    return (
+      {
+        'top': top,
+        'plate': plate,
+        'rows': [for (final r in rows) {'type': r.type, 'time': r.time, 'title': r.title, 'amount': r.amount, 'cat': r.category}],
+      },
+      rec.Check('Фильтр «$name»', check.ok, check.diff),
+    );
+  }
+
+  /// Снять фильтр повторным нажатием на плашку; true — третьи строки исчезли.
+  Future<bool> _filterOff(String name) async {
+    var nodes = await c.scrollTop();
+    if (!_isFiltered(nodes)) return true;
+    final n = _plateNode(nodes, name);
+    if (n == null) return false;
+    await c.tapNode(n);
+    nodes = await c.observe();
+    return !_isFiltered(nodes);
   }
 
   Future<List<rec.Check>> _readTrip(DateTime d, DayRow row, String key, CollectSummary sum) async {
